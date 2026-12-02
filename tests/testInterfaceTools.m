@@ -18,6 +18,7 @@ function testInterfaceTools(scope)
     if strcmp(scope, 'review')
         local_testReviewedRegressions(sandbox);
         local_testSafetyRegressions(sandbox);
+        local_testUsability(sandbox);
         return;
     end
     dictionary = fullfile(sandbox, 'arch', 'test.sldd');
@@ -220,6 +221,7 @@ function testInterfaceTools(scope)
     local_testPropertyUpdates(sandbox);
     local_testReviewedRegressions(sandbox);
     local_testSafetyRegressions(sandbox);
+    local_testUsability(sandbox);
     fprintf('PASS: CLI preview/apply, complete GUI preview, all-sheet parameters, config paths/validation.\n');
     fprintf('Synthetic fixtures and GUI screenshot: %s\n', sandbox);
 end
@@ -961,7 +963,7 @@ function local_testSafetyRegressions(sandbox)
     assert(isequal(html.Data.SelectedSheets, html.Data.Sheets));
     local_send(fig, 'Sheet', struct('name', html.Data.Sheets{1}, 'value', false));
     assert(isempty(html.Data.SelectedSheets));
-    local_send(fig, 'AllSheets', '');
+    local_send(fig, 'Sheets', struct('names', {html.Data.Sheets}));
     local_send(fig, 'Preview', '');
     local_tick(fig, addition, true);
     fig.Position(3:4) = [1180 920];
@@ -1002,6 +1004,114 @@ function local_testSafetyRegressions(sandbox)
     clear shadowCleanup figCleanup;
     rehash;
     fprintf('PASS: unsafe workbook text, values, modes, types, confirmation, filters, shadowed backend.\n');
+end
+
+function local_testUsability(sandbox)
+    folder = fullfile(sandbox, 'usability');
+    mkdir(folder);
+    dictionary = fullfile(folder, 'use.sldd');
+    dd = Simulink.dictionary.archdata.create(dictionary);
+    addElement(addDataInterface(dd, 'UseBus'), 'Keep');
+    save(dd);
+    close(dd);
+    workbook = fullfile(folder, 'use.xlsx');
+    header = {'Bus', 'Element', 'DataType', 'Status'};
+    % Three leading blank rows, one inner blank row and a blank last Status.
+    rows = [header; {'UseBus', 'New', 'single', 'Accept'; 'UseBus', 'Lower', 'single', 'accept'; '', '', '', ''; ...
+        'UseBus', 'Padded', 'single', ' Accept '; 'UseBus', 'Keep', 'single', 'Accept'; ...
+        'UseBus', 'New', 'single', ''; 'UseBus', 'Blank', 'single', ''}];
+    writecell(rows, workbook, 'Sheet', 'One', 'Range', 'B4');
+    summary = sync_bus_interfaces_from_excel(workbook, dictionary, 'all', 'preview');
+    assert(isequal(summary.Changes.Interface, {'UseBus.New'; 'UseBus.Keep'}));
+    assert(isequal(summary.Sources, {'One:5, One:10'; 'One:9'}));
+    assert(isequal(summary.Skipped.Interface, {'UseBus.Blank'; 'UseBus.Lower'; 'UseBus.Padded'}));
+    assert(isequal(summary.Skipped.Source, {'One:11'; 'One:6'; 'One:8'}));
+    assert(contains(summary.Skipped.Reason{1}, 'blank') && contains(summary.Skipped.Reason{2}, '"accept"'));
+    assert(contains(summary.Skipped.Reason{3}, '" Accept "'));
+    % Without a Status column the row numbers must still match Excel.
+    plain = fullfile(folder, 'plain.xlsx');
+    writecell(rows([1 2], 1:3), plain, 'Sheet', 'One', 'Range', 'A4');
+    summary = sync_bus_interfaces_from_excel(plain, dictionary, 'all', 'preview');
+    assert(isempty(summary.Changes) && isequal(summary.Skipped.Source, {'One:5'}));
+
+    config = struct('SourceXlsx', '', 'ProjectRoot', folder, 'ProjectFolderName', 'project', ...
+        'ArchitectureFolder', 'arch', 'SlddFile', dictionary, 'ParametersFile', fullfile(folder, 'use.m'));
+    configFile = fullfile(folder, 'config.json');
+    local_write(configFile, jsonencode(config));
+    fig = interface_tools_gui(struct('ConfigFile', configFile, 'ConfirmFcn', @(varargin) true));
+    figCleanup = onCleanup(@() delete(fig));
+    html = findall(fig, 'Tag', 'InterfaceView');
+    assert(~html.Data.CanPreview && ~html.Data.CanGenerate);
+    local_send(fig, 'Load', struct('path', fullfile(folder, 'absent.xlsx')));
+    assert(strcmp(html.Data.Level, 'error') && contains(html.Data.SourceError, 'absent.xlsx') && ~html.Data.CanGenerate);
+    local_send(fig, 'Load', struct('path', workbook));
+    assert(isempty(html.Data.SourceError) && html.Data.CanPreview && html.Data.CanGenerate);
+
+    % Unchanged ticks return after a sheet change or Reload; changed rows do not.
+    local_send(fig, 'Preview', '');
+    assert(numel(html.UserData.Skipped) == 3);
+    assert(contains(html.UserData.Log{end}, '2 difference(s), 2 can be applied. 3 not added.'));
+    local_tick(fig, 1:2, true);
+    local_send(fig, 'Sheets', struct('names', {{}}));
+    assert(~html.Data.CanPreview && isempty(html.Data.Chosen));
+    local_send(fig, 'Sheets', struct('names', {{'One'}}));
+    local_send(fig, 'Preview', '');
+    assert(local_ticked(fig) == 2, 'Unchanged ticks must return.');
+    rows{6, 3} = 'uint8';
+    writecell(rows, workbook, 'Sheet', 'One', 'Range', 'B4');
+    writecell([header; {'UseBus', 'Keep', 'uint8', ''}], workbook, 'Sheet', 'Two');
+    local_send(fig, 'Reload', '');
+    assert(numel(html.Data.Sheets) == 2 && numel(html.Data.SelectedSheets) == 2);
+    local_send(fig, 'Sheet', struct('name', 'Two', 'value', false));
+    local_send(fig, 'Reload', '');
+    assert(isequal(html.Data.SelectedSheets, {'One'}), 'Reload must keep cleared sheets cleared.');
+    moved = [workbook '.away'];
+    movefile(workbook, moved);
+    local_send(fig, 'Reload', '');
+    assert(~isempty(html.Data.SourceError) && isempty(html.Data.Sheets));
+    movefile(moved, workbook);
+    local_send(fig, 'Reload', '');
+    assert(isequal(html.Data.SelectedSheets, {'One'}), 'A failed Reload must not tick sheets again.');
+    assert(~contains(html.UserData.Log{end}, 'New:'));
+    local_send(fig, 'Preview', '');
+    shown = local_rows(fig);
+    assert(shown{strcmp(shown(:, 3), 'UseBus.New'), 1} && ~shown{strcmp(shown(:, 3), 'UseBus.Keep'), 1});
+    % A rejected Apply saves nothing and keeps ticks on unchanged rows.
+    rows{6, 3} = 'int8';
+    writecell(rows, workbook, 'Sheet', 'One', 'Range', 'B4');
+    local_apply(fig);
+    assert(strcmp(html.Data.Level, 'error') && isempty(local_rows(fig)));
+    local_send(fig, 'Preview', '');
+    shown = local_rows(fig);
+    assert(shown{strcmp(shown(:, 3), 'UseBus.New'), 1} && local_ticked(fig) == 1);
+    pause(1);
+    sizes = [1180 920; 1180 668; 720 668];
+    for k = 1:3
+        fig.Position = [40 40 sizes(k, :)];
+        drawnow;
+        pause(1);
+        exportapp(fig, fullfile(folder, sprintf('use-%d.png', k)));
+    end
+
+    % A refresh failure after saving must not look like a failed Apply.
+    remover = timer('ExecutionMode', 'fixedSpacing', 'Period', 0.01, ...
+        'TimerFcn', @(~, ~) local_removeAfterSave(fig, workbook));
+    timerCleanup = onCleanup(@() delete(remover));
+    start(remover);
+    local_apply(fig);
+    stop(remover);
+    assert(~isfile(workbook), 'The fixture must break the refresh.');
+    assert(strcmp(html.Data.Level, 'warn') && contains(html.UserData.Log{end}, 'Saved: 1 added'));
+    assert(contains(html.UserData.Log{end}, 'could not be refreshed') && ~contains(html.UserData.Log{end}, 'ERROR'));
+    dd = Simulink.dictionary.archdata.open(dictionary);
+    assert(any(strcmp({getInterface(dd, 'UseBus').Elements.Name}, 'New')));
+    close(dd);
+    clear timerCleanup figCleanup;
+    fprintf('PASS: skipped rows, Excel row numbers, kept ticks, reload, saved-but-not-refreshed.\n');
+end
+
+function local_removeAfterSave(fig, workbook)
+    if contains(local_log(fig), 'Applied: ') && isfile(workbook), delete(workbook); end
 end
 
 function accepted = local_answer(dialog, message)

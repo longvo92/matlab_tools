@@ -18,6 +18,7 @@ addEventListener('load', async () => {
   const c = {
     Data: { Source: 's', Project: 'p', Parameters: 'm', Sldd: 'd', SlddLevel: 'warn', Sheets: ['A', 'B', 'C'],
       SelectedSheets: ['A', 'B', 'C'], Unreadable: [], SheetCount: '3', Detail: 'd', Level: '',
+      SourceError: '', CanPreview: true, CanGenerate: true,
       Chosen: [false, false, false], Busy: false },
     addEventListener: (n, f) => { L[n] = f; }, sendEventToMATLAB: (n, d) => sent.push([n, d]) };
   const $ = id => document.getElementById(id), ok = (n, v) => out.push((v ? 'PASS ' : 'FAIL ') + n);
@@ -28,7 +29,7 @@ addEventListener('load', async () => {
   const search = async text => { $('search').value = text; $('search').dispatchEvent(new Event('input')); await settle(); };
   const filter = text => { $('filter').value = text; $('filter').dispatchEvent(new Event('change')); };
   const row = (a, i, s) => ({ Action: a, Interface: i, Property: 'element',
-    SourceValue: '<img src=x onerror="window.hacked=1">', TargetValue: 't', Selectable: s });
+    SourceValue: '<img src=x onerror="window.hacked=1">', TargetValue: 't', Source: 'A:2', Selectable: s });
   try {
     setup(c);
     ok('ready', last()[0] === 'Ready');
@@ -50,7 +51,7 @@ addEventListener('load', async () => {
     filter('REMOVE');
     ok('action filter', boxes().length === 1);
     $('tickNone').click();
-    ok('clear includes hidden rows', last()[1].rows.length === 3 && last()[1].value === false);
+    ok('clear includes hidden rows', JSON.stringify(last()[1].rows) === '[1,2]' && last()[1].value === false);
     filter('ticked');
     ok('ticked filter', boxes().length === 2);
     push({ Chosen: [false, true, false] });
@@ -63,6 +64,19 @@ addEventListener('load', async () => {
     ok('sheet sends one change', JSON.stringify(last()) === '["Sheet",{"name":"A","value":false}]');
     push({ SelectedSheets: ['B', 'C'] });
     ok('sheet boxes are kept', sheets()[0] === first && !first.checked && sheets()[1].checked);
+    $('sheetSearch').value = 'b';
+    $('sheetSearch').dispatchEvent(new Event('input'));
+    $('noSheets').click();
+    ok('clear keeps sheets hidden by the search', JSON.stringify(last()[1].names) === '["C"]');
+    $('allSheets').click();
+    ok('select keeps sheets hidden by the search', JSON.stringify(last()[1].names) === '["B","C"]');
+    $('reload').click();
+    ok('reload', last()[0] === 'Reload');
+    push({ CanPreview: false, CanGenerate: false, Source: '', SourceError: 'No file', Level: 'error' });
+    ok('unusable buttons', $('preview').disabled && $('generate').disabled && $('reload').disabled);
+    ok('load error', !$('sourceError').hidden && $('sourceError').textContent === 'No file' && $('logcard').open);
+    push({ CanPreview: true, CanGenerate: true, Source: 's', SourceError: '', Level: '' });
+    ok('load error clears', $('sourceError').hidden && !$('preview').disabled);
     push({ Busy: true });
     ok('busy disables', $('preview').disabled && $('apply').disabled && boxes()[0].disabled && first.disabled);
     push({ Busy: false, Chosen: [] });
@@ -71,6 +85,20 @@ addEventListener('load', async () => {
     L.Rows({ Data: { Revision: 9, Items: row('ADD', 'B.q', true) } });
     push({ Chosen: true });
     ok('scalar shapes', boxes().length === 1 && boxes()[0].checked);
+    L.Rows({ Data: { Revision: 10, Items: [row('PROPERTY_DIFF', 'B.c', true)],
+      Skipped: { Interface: 'B.s', Reason: 'Not added: Status is <b>accept</b>', Source: 'A:9' } } });
+    push({ Chosen: [false] });
+    ok('change label and source', $('rows').rows[0].cells[1].textContent === 'CHANGE' &&
+      $('rows').rows[0].cells[6].textContent === 'A:2');
+    ok('skipped row has no box', $('rows').rows.length === 2 && boxes().length === 1 &&
+      $('rows').rows[1].cells.length === 7 && !document.querySelector('#rows b'));
+    $('tickShown').click();
+    ok('skipped row is never ticked', JSON.stringify(last()[1].rows) === '[1]');
+    filter('locked');
+    ok('read-only excludes skipped', $('rows').rows.length === 0);
+    filter('SKIPPED');
+    ok('skipped filter', $('rows').rows.length === 1 && boxes().length === 0);
+    filter('');
     L.LogReset({ Data: [] });
     L.Log({ Data: ['[00:00:00] one'] });
     $('follow').click();

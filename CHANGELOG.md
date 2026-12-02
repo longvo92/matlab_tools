@@ -63,9 +63,17 @@
 
 ## Interface tools
 
-### Unreleased
+### 2.2.0 - 2026-12-02
 
+- List Excel elements that were not added, with the Status that blocked them, and
+  show the Excel sheet and row of every change (`summary.Skipped`, `summary.Sources`).
+- Keep ticks on unchanged rows after a sheet change, Reload or repeated Preview.
+- Say that changes were saved when only the table refresh fails after Apply.
+- Add Reload and sheet search, enlarge the table, fold the log, disable unusable
+  buttons, and show workbook errors below the path.
+- Report correct Excel row numbers when a sheet starts with blank rows.
 - Read only the selected model sheets for GUI interface Preview and Apply.
+- The `AllSheets` page request is gone; send `Sheets` with the names instead.
 
 ### 2.1.0 - 2026-12-02
 

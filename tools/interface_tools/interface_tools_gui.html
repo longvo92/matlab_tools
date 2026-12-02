@@ -15,13 +15,15 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); c
 .app { height: 100%; overflow: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 10px; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; min-width: 0; }
 h1 { font-size: 20px; margin: 0; letter-spacing: -.3px; }
-h2 { font-size: 14px; margin: 0 0 8px; }
+h2 { font-size: 14px; margin: 0; }
+.card { flex: none; }
+[hidden] { display: none !important; }
+.status { text-align: right; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .grow { flex: 1 1 180px; min-width: 0; }
 .path { color: var(--muted); overflow-wrap: anywhere; }
 .path[data-level=warn], .status[data-level=warn] { color: var(--warn); font-weight: 600; }
 .path[data-level=error], .status[data-level=error] { color: var(--bad); font-weight: 600; }
-.panels { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; flex: none; }
 .stack { display: flex; flex-direction: column; gap: 8px; }
 button, input[type=text], input[type=search], select { font: inherit; color: inherit; min-height: 32px;
   border: 1px solid var(--control); border-radius: 8px; background: #fff; padding: 5px 12px; }
@@ -35,13 +37,16 @@ button.apply { background: var(--ok); border-color: var(--ok); color: #fff; font
 button.apply:hover:enabled { background: #14532d; }
 button:disabled, input:disabled, select:disabled { opacity: .5; cursor: not-allowed; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.sheets { border: 1px solid var(--line); border-radius: 8px; height: 96px; overflow: hidden auto; padding: 4px; }
-.sheets label { display: flex; gap: 8px; align-items: center; min-height: 28px; padding: 0 6px; border-radius: 6px; }
+.sheets { border: 1px solid var(--line); border-radius: 8px; min-height: 44px; max-height: 100px; overflow: hidden auto;
+  padding: 4px; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+/* Long names wrap instead of overlapping the next column. */
+.sheets label { min-width: 0; overflow-wrap: anywhere; display: flex; gap: 8px; align-items: center; min-height: 28px; padding: 0 6px; border-radius: 6px; }
+.sheets input { flex: none; }
 .sheets label:hover { background: var(--accent-soft); }
 input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); }
 .num { font-variant-numeric: tabular-nums; }
-.diffs { flex: 1 0 280px; display: flex; flex-direction: column; gap: 8px; }
-.tablewrap { flex: 1 1 200px; min-height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.card.diffs { flex: 1 0 300px; display: flex; flex-direction: column; gap: 8px; }
+.tablewrap { flex: 1 1 200px; min-height: 180px; overflow: auto; scrollbar-gutter: stable; border: 1px solid var(--line); border-radius: 8px; }
 table { border-collapse: collapse; width: 100%; min-width: 900px; table-layout: fixed; }
 th { position: sticky; top: 0; z-index: 1; background: #e8e8f4; text-align: left; padding: 7px 10px; }
 td { padding: 6px 10px; border-top: 1px solid var(--line); overflow-wrap: anywhere; vertical-align: top; }
@@ -50,68 +55,68 @@ tr.locked td { color: var(--muted); font-style: italic; }
 .tag.ADD { background: var(--ok-soft); color: var(--ok); }
 .tag.REMOVE { background: var(--bad-soft); color: var(--bad); }
 .tag.PROPERTY_DIFF { background: var(--warn-soft); color: var(--warn); }
+.tag.SKIPPED { background: #e5e7eb; color: var(--muted); }
 .empty { padding: 22px; text-align: center; color: var(--muted); }
-.logcard { flex: 0 0 190px; display: flex; flex-direction: column; }
-.log { flex: 1; overflow: auto; font: 12px/1.5 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere;
+summary { cursor: pointer; }
+.log { height: 150px; overflow: auto; font: 12px/1.5 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere;
   border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin-top: 6px; }
 .app.busy { cursor: progress; }
-@media (max-width: 760px) { .panels { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
 <main class="app" id="app">
   <section class="card stack">
-    <div class="row"><h1 class="grow">Interface Tools</h1><span class="status" id="status" role="status">Loading</span></div>
+    <div class="row"><h1>Interface Tools</h1><span class="grow status" id="status" role="status">Loading</span></div>
     <div class="row">
       <label for="source"><b>Source XLSX</b></label>
       <div class="grow"><input type="text" id="source" data-busy placeholder="Select the Excel interface file"></div>
-      <button id="browse" data-busy>Browse</button>
+      <button id="browse" data-busy>Browse</button><button id="reload">Reload</button>
     </div>
+    <div class="path" id="sourceError" data-level="error" role="alert" hidden></div>
     <div class="path">Project: <span id="project"></span></div>
   </section>
-  <div class="panels">
-    <section class="card stack">
-      <h2>Parameter M-file</h2>
-      <div class="path" id="parameters"></div>
-      <div>Always processes all parameter sheets.</div>
-      <div><button class="primary" id="generate" data-busy>Generate parameters</button></div>
-    </section>
-    <section class="card stack">
-      <h2>SLDD interfaces</h2>
-      <div class="path" id="sldd"></div>
-      <div class="row"><span class="grow num" id="sheetCount"></span>
-        <button id="allSheets" data-busy>Select all</button><button id="noSheets" data-busy>Clear</button></div>
-      <div class="sheets" id="sheets" role="group" aria-label="Sheets to compare"></div>
-      <div class="row"><button class="primary grow" id="preview" data-busy>1. Preview differences</button>
-        <button class="apply grow num" id="apply">2. Apply selected (0)</button></div>
-    </section>
-  </div>
+  <section class="card stack">
+    <div class="row"><h2>SLDD interfaces</h2><span class="grow path" id="sldd"></span></div>
+    <div class="row"><span class="num" id="sheetCount"></span>
+      <div class="grow"><input type="search" id="sheetSearch" data-busy aria-label="Search sheets" placeholder="Search sheets"></div>
+      <button id="allSheets">Select shown</button><button id="noSheets">Clear shown</button>
+      <button class="primary" id="preview">1. Preview differences</button></div>
+    <div class="sheets" id="sheets" role="group" aria-label="Sheets to compare"></div>
+  </section>
   <section class="card diffs">
-    <div class="row"><b class="grow" id="detail" style="margin:0"></b><span class="num" id="shown"></span></div>
+    <div class="row"><b class="grow" id="detail"></b><span class="num" id="shown"></span>
+      <button class="apply num" id="apply">2. Apply selected (0)</button></div>
     <div class="row">
       <select id="filter" aria-label="Filter changes" data-busy>
-        <option value="">All changes</option><option>ADD</option><option>REMOVE</option><option>PROPERTY_DIFF</option>
-        <option value="ticked">Ticked</option><option value="locked">Read-only</option>
+        <option value="">All rows</option><option>ADD</option><option>REMOVE</option><option value="PROPERTY_DIFF">CHANGE</option>
+        <option value="ticked">Ticked</option><option value="locked">Read-only</option><option value="SKIPPED">NOT ADDED</option>
       </select>
-      <div class="grow"><input type="search" id="search" data-busy aria-label="Search changes" placeholder="Search bus, element, property or value"></div>
-      <button id="tickShown" data-busy>Select all shown</button><button id="tickNone" data-busy>Clear all</button>
+      <div class="grow"><input type="search" id="search" data-busy aria-label="Search changes" placeholder="Search bus, element, property, value or source"></div>
+      <button id="tickShown">Select all shown</button><button id="tickNone">Clear all</button>
     </div>
     <div class="tablewrap"><table>
-      <colgroup><col style="width:60px"><col style="width:140px"><col style="width:22%"><col style="width:110px"><col><col></colgroup>
-      <thead><tr><th>Apply</th><th>Action</th><th>Bus.Element</th><th>Property</th><th>XLSX</th><th>SLDD</th></tr></thead>
+      <colgroup><col style="width:60px"><col style="width:120px"><col style="width:22%"><col style="width:110px"><col><col><col style="width:140px"></colgroup>
+      <thead><tr><th>Apply</th><th>Action</th><th>Bus.Element</th><th>Property</th><th>XLSX</th><th>SLDD</th><th>Excel row</th></tr></thead>
       <tbody id="rows"></tbody></table><div class="empty" id="empty"></div></div>
   </section>
-  <section class="card logcard">
-    <div class="row"><b class="grow">Activity log</b><label><input type="checkbox" id="follow" checked> Follow latest (newest first)</label></div>
-    <div class="log" id="log"></div>
+  <section class="card row">
+    <b>Parameter M-file</b><span class="grow path" id="parameters"></span><span>All parameter sheets</span>
+    <button class="primary" id="generate">Generate parameters</button>
   </section>
+  <details class="card" id="logcard">
+    <summary><b>Activity log</b></summary>
+    <div class="row"><label><input type="checkbox" id="follow" checked> Follow latest (newest first)</label></div>
+    <div class="log" id="log" tabindex="0" aria-label="Activity log"></div>
+  </details>
 </main>
 <script>
 // Workbook text is untrusted: insert it with textContent only, never as markup.
 function setup(component) {
   const $ = id => document.getElementById(id);
-  let revision = 0, rows = [], state = null, shown = [], pending = [];
+  let revision = 0, rows = [], state = null, shown = [], pending = [], lastLevel = '';
+  const labels = { PROPERTY_DIFF: 'CHANGE', SKIPPED: 'NOT ADDED' };
+  const selectable = indexes => indexes.filter(i => rows[i].Selectable).map(i => i + 1);
   const send = (name, data) => component.sendEventToMATLAB(name, data === undefined ? '' : data);
   const list = value => Array.isArray(value) ? value : (value === undefined || value === null ? [] : [value]);
   const isTicked = i => Boolean(list(state && state.Chosen)[i]);
@@ -121,23 +126,23 @@ function setup(component) {
     shown = [];
     const body = document.createDocumentFragment();
     rows.forEach((r, i) => {
-      if (filter === 'ticked' ? !isTicked(i) : filter === 'locked' ? r.Selectable : filter && r.Action !== filter) return;
-      const cells = [r.Action, r.Interface, r.Property, r.SourceValue, r.TargetValue];
+      if (filter === 'ticked' ? !isTicked(i) : filter === 'locked' ? r.Selectable || r.Action === 'SKIPPED' : filter && r.Action !== filter) return;
+      const cells = [labels[r.Action] || r.Action, r.Interface, r.Property, r.SourceValue, r.TargetValue, r.Source];
       if (query && !cells.some(c => c.toLowerCase().includes(query))) return;
       shown.push(i);
       const tr = document.createElement('tr');
       if (!r.Selectable) tr.className = 'locked';
-      const box = document.createElement('input');
+      const box = document.createElement('input'), boxCell = tr.insertCell();
       box.type = 'checkbox';
       box.dataset.row = i;
       box.setAttribute('aria-label', 'Apply ' + r.Interface + ' ' + r.Property);
       box.addEventListener('change', () => send('Tick', { revision, rows: [i + 1], value: box.checked }));
-      tr.insertCell().append(box);
+      if (r.Action !== 'SKIPPED') boxCell.append(box);
       cells.forEach((text, c) => {
         const td = tr.insertCell();
         if (c) { td.textContent = text; return; }
         const tag = document.createElement('span');
-        tag.className = 'tag ' + text;
+        tag.className = 'tag ' + r.Action;
         tag.textContent = text;
         td.append(tag);
       });
@@ -150,11 +155,23 @@ function setup(component) {
   }
 
   function syncTicks() {
+    $('tickShown').disabled = $('tickNone').disabled = !state || state.Busy || !rows.some(r => r.Selectable);
     document.querySelectorAll('#rows input').forEach(box => {
       const i = Number(box.dataset.row);
       box.checked = box.defaultChecked = isTicked(i);
       box.disabled = !state || state.Busy || !rows[i].Selectable;
     });
+  }
+
+  function filterSheets() {
+    const query = $('sheetSearch').value.trim().toLowerCase();
+    document.querySelectorAll('#sheets label').forEach(l => { l.hidden = !l.textContent.toLowerCase().includes(query); });
+  }
+
+  function setShownSheets(value) {
+    // Sheets hidden by the search keep their own choice.
+    const chosen = [...document.querySelectorAll('#sheets input')].filter(b => b.parentNode.hidden ? b.checked : value);
+    send('Sheets', { names: chosen.map(b => b.value) });
   }
 
   function setPath(id, text, level) {
@@ -174,16 +191,23 @@ function setup(component) {
     $('sheetCount').title = list(state.Unreadable).join(', ');
     $('detail').textContent = state.Detail;
     $('status').dataset.level = state.Level;
+    $('sourceError').textContent = state.SourceError;
+    $('sourceError').hidden = !state.SourceError;
+    if (state.Level === 'error' && lastLevel !== 'error') $('logcard').open = true;
+    lastLevel = state.Level;
     const selected = new Set(list(state.SelectedSheets));
     const names = list(state.Sheets), old = [...document.querySelectorAll('#sheets input')];
-    if (old.length !== names.length || old.some((b, i) => b.value !== names[i])) $('sheets').replaceChildren(...names.map(name => {
-      const label = document.createElement('label'), box = document.createElement('input');
-      box.type = 'checkbox';
-      box.value = name;
-      box.addEventListener('change', () => send('Sheet', { name, value: box.checked }));
-      label.append(box, document.createTextNode(name));
-      return label;
-    }));
+    if (old.length !== names.length || old.some((b, i) => b.value !== names[i])) {
+      $('sheetSearch').value = '';
+      $('sheets').replaceChildren(...names.map(name => {
+        const label = document.createElement('label'), box = document.createElement('input');
+        box.type = 'checkbox';
+        box.value = name;
+        box.addEventListener('change', () => send('Sheet', { name, value: box.checked }));
+        label.append(box, document.createTextNode(name));
+        return label;
+      }));
+    }
     document.querySelectorAll('#sheets input').forEach(box => {
       box.checked = box.defaultChecked = selected.has(box.value);
       box.disabled = state.Busy;
@@ -191,6 +215,10 @@ function setup(component) {
     const count = list(state.Chosen).filter(Boolean).length;
     document.querySelectorAll('[data-busy]').forEach(e => { e.disabled = state.Busy; });
     $('apply').textContent = '2. Apply selected (' + count + ')';
+    $('preview').disabled = state.Busy || !state.CanPreview;
+    $('generate').disabled = state.Busy || !state.CanGenerate;
+    $('reload').disabled = state.Busy || !state.Source;
+    $('allSheets').disabled = $('noSheets').disabled = state.Busy || !names.length;
     $('apply').disabled = state.Busy || count === 0;
     $('app').classList.toggle('busy', state.Busy);
     syncTicks(); // Keep rows in place: a vanishing row would move the next click.
@@ -216,7 +244,9 @@ function setup(component) {
   component.addEventListener('DataChanged', renderState);
   component.addEventListener('Rows', e => {
     revision = e.Data.Revision;
-    rows = list(e.Data.Items);
+    // Skipped rows come last, so row numbers of real changes match MATLAB.
+    rows = list(e.Data.Items).concat(list(e.Data.Skipped).map(s => ({ Action: 'SKIPPED', Interface: s.Interface,
+      Property: '', SourceValue: s.Reason, TargetValue: '<missing>', Source: s.Source, Selectable: false })));
     $('filter').value = '';
     $('search').value = '';
     renderRows();
@@ -225,15 +255,17 @@ function setup(component) {
   component.addEventListener('LogReset', e => { $('log').replaceChildren(); pending = []; addLog(list(e.Data)); });
 
   $('source').addEventListener('change', () => send('Load', { path: $('source').value }));
-  const clicks = { browse: 'Browse', generate: 'Generate', preview: 'Preview', allSheets: 'AllSheets' };
+  const clicks = { browse: 'Browse', generate: 'Generate', preview: 'Preview', reload: 'Reload' };
   Object.keys(clicks).forEach(id => $(id).addEventListener('click', () => send(clicks[id])));
-  $('noSheets').addEventListener('click', () => send('Sheets', { names: [] }));
+  $('allSheets').addEventListener('click', () => setShownSheets(true));
+  $('noSheets').addEventListener('click', () => setShownSheets(false));
+  $('sheetSearch').addEventListener('input', filterSheets);
   $('apply').addEventListener('click', () => {
     const visible = new Set(shown);
     send('Apply', { revision, hidden: rows.filter((_, i) => isTicked(i) && !visible.has(i)).length });
   });
-  $('tickShown').addEventListener('click', () => send('Tick', { revision, rows: shown.map(i => i + 1), value: true }));
-  $('tickNone').addEventListener('click', () => send('Tick', { revision, rows: rows.map((_, i) => i + 1), value: false }));
+  $('tickShown').addEventListener('click', () => send('Tick', { revision, rows: selectable(shown), value: true }));
+  $('tickNone').addEventListener('click', () => send('Tick', { revision, rows: selectable(rows.map((_, i) => i)), value: false }));
   $('filter').addEventListener('change', renderRows);
   let searchTimer;
   $('search').addEventListener('input', () => {
