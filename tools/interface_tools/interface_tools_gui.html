@@ -126,7 +126,7 @@ function setup(component) {
     shown = [];
     const body = document.createDocumentFragment();
     rows.forEach((r, i) => {
-      if (filter === 'ticked' ? !isTicked(i) : filter === 'locked' ? r.Selectable : filter && r.Action !== filter) return;
+      if (filter === 'ticked' ? !isTicked(i) : filter === 'locked' ? r.Selectable || r.Action === 'SKIPPED' : filter && r.Action !== filter) return;
       const cells = [labels[r.Action] || r.Action, r.Interface, r.Property, r.SourceValue, r.TargetValue, r.Source];
       if (query && !cells.some(c => c.toLowerCase().includes(query))) return;
       shown.push(i);

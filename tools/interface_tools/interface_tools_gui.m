@@ -49,6 +49,8 @@ function fig = interface_tools_gui(opts)
     previewReport = [];
     chosenRows = false(0, 1);
     rememberedTicks = strings(0, 1);
+    seenSheets = {};      % Survive a failed Reload, unlike view.Sheets.
+    uncheckedSheets = {};
     revision = 0;
     sentLog = 0;
     busy = false;
@@ -156,6 +158,7 @@ function fig = interface_tools_gui(opts)
         names = reshape(cellstr(names), 1, []);
         rememberTicks();
         view.SelectedSheets = reshape(view.Sheets(ismember(view.Sheets, names)), 1, []);
+        uncheckedSheets = union(setdiff(uncheckedSheets, view.Sheets), setdiff(view.Sheets, view.SelectedSheets));
         updateSelectionCount();
         pushState();
     end
@@ -179,12 +182,12 @@ function fig = interface_tools_gui(opts)
     function loadExcel(reload)
         if busy, return; end
         reload = nargin > 0 && reload;
-        previousSheets = view.Sheets;
-        deselected = setdiff(view.Sheets, view.SelectedSheets);
         if reload
             rememberTicks();
         else
             rememberedTicks = strings(0, 1);
+            seenSheets = {};
+            uncheckedSheets = {};
         end
         enableActions('off');
         restoreButtons = onCleanup(@() enableActions('on'));
@@ -262,14 +265,14 @@ function fig = interface_tools_gui(opts)
                 end
             end
             view.Sheets = cellstr(knownSheets);
-            view.SelectedSheets = view.Sheets;
-            if reload, view.SelectedSheets = view.Sheets(~ismember(view.Sheets, deselected)); end
+            view.SelectedSheets = view.Sheets(~ismember(view.Sheets, uncheckedSheets));
             updateSelectionCount();
             message = sprintf('Loaded %d interface sheet(s). Generate processes ALL sheets.', numel(knownSheets));
-            added = setdiff(view.Sheets, previousSheets);
-            if reload && ~isempty(added)
+            added = setdiff(view.Sheets, seenSheets);
+            if reload && ~isempty(seenSheets) && ~isempty(added)
                 message = sprintf('%s New: %s.', message, strjoin(added, ', '));
             end
+            seenSheets = union(seenSheets, view.Sheets);
             appendLog(message);
         catch ME
             failLoad('Error loading XLSX/project: ' + string(ME.message));
@@ -451,6 +454,7 @@ function fig = interface_tools_gui(opts)
         catch ME
             if ~isvalid(fig), return; end
             if doSync
+                rememberTicks(); % Empty after a successful Apply.
                 resetPreview();
                 view.Detail = 'Run Preview again. See activity log.';
             end

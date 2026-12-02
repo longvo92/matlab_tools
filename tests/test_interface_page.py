@@ -94,6 +94,8 @@ addEventListener('load', async () => {
       $('rows').rows[1].cells.length === 7 && !document.querySelector('#rows b'));
     $('tickShown').click();
     ok('skipped row is never ticked', JSON.stringify(last()[1].rows) === '[1]');
+    filter('locked');
+    ok('read-only excludes skipped', $('rows').rows.length === 0);
     filter('SKIPPED');
     ok('skipped filter', $('rows').rows.length === 1 && boxes().length === 0);
     filter('');

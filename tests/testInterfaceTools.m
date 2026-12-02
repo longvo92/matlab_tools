@@ -1065,9 +1065,25 @@ function local_testUsability(sandbox)
     local_send(fig, 'Sheet', struct('name', 'Two', 'value', false));
     local_send(fig, 'Reload', '');
     assert(isequal(html.Data.SelectedSheets, {'One'}), 'Reload must keep cleared sheets cleared.');
+    moved = [workbook '.away'];
+    movefile(workbook, moved);
+    local_send(fig, 'Reload', '');
+    assert(~isempty(html.Data.SourceError) && isempty(html.Data.Sheets));
+    movefile(moved, workbook);
+    local_send(fig, 'Reload', '');
+    assert(isequal(html.Data.SelectedSheets, {'One'}), 'A failed Reload must not tick sheets again.');
+    assert(~contains(html.UserData.Log{end}, 'New:'));
     local_send(fig, 'Preview', '');
     shown = local_rows(fig);
     assert(shown{strcmp(shown(:, 3), 'UseBus.New'), 1} && ~shown{strcmp(shown(:, 3), 'UseBus.Keep'), 1});
+    % A rejected Apply saves nothing and keeps ticks on unchanged rows.
+    rows{6, 3} = 'int8';
+    writecell(rows, workbook, 'Sheet', 'One', 'Range', 'B4');
+    local_apply(fig);
+    assert(strcmp(html.Data.Level, 'error') && isempty(local_rows(fig)));
+    local_send(fig, 'Preview', '');
+    shown = local_rows(fig);
+    assert(shown{strcmp(shown(:, 3), 'UseBus.New'), 1} && local_ticked(fig) == 1);
     pause(1);
     sizes = [1180 920; 1180 668; 720 668];
     for k = 1:3
