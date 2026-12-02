@@ -897,6 +897,14 @@ function local_testSafetyRegressions(sandbox)
     generate_simulink_parameters(crafted, output);
     assert(isempty(regexp(fileread(output), '^error\(1\)', 'once', 'lineanchors')));
 
+    % A parameter sheet with a misspelled header must be reported.
+    broken = fullfile(folder, 'broken.xlsx');
+    writecell([header; {'Accept', 'sGood', 1, 'double', 'e'}], broken, 'Sheet', 'Good');
+    writecell({'Status', 'Parameter', 'Value', 'DataTyp', 'Element'}, broken, 'Sheet', 'Broken');
+    writecell({'Notes'}, broken, 'Sheet', 'Notes');
+    result = generate_simulink_parameters(broken, output);
+    assert(result.Exported == 1 && result.Warnings == 1);
+
     % A wrong workbook must not replace a good output.
     before = local_bytes(output);
     wrong = fullfile(folder, 'wrong.xlsx');
@@ -927,11 +935,24 @@ function local_testSafetyRegressions(sandbox)
 
     % A missing named type must roll back instead of saving an unreadable element.
     bad = fullfile(folder, 'bad.xlsx');
-    writecell([busHeader; {'SafeBus', 'Bad', 'Bus: Missing', 'Accept'}], bad);
+    writecell([busHeader; {'SafeBus', 'Bad', 'Bus: Missing', 'Accept'; ...
+        'SafeBus', 'AGood', 'double', 'Accept'; 'SafeBus', 'Old', '', 'remove'}], bad);
     local_expectError(@() sync_bus_interfaces_from_excel(bad, dictionary, 'all', 'apply'), ...
         'InterfaceTools:InvalidType');
     summary = sync_bus_interfaces_from_excel(workbook, dictionary, 'all', 'preview');
     assert(height(summary.Changes) == 2 && isequal(before, local_bytes(dictionary)));
+
+    % A type may refer to a bus created later in the same Apply.
+    later = fullfile(folder, 'later.sldd');
+    dd = Simulink.dictionary.archdata.create(later);
+    save(dd);
+    close(dd);
+    forward = fullfile(folder, 'forward.xlsx');
+    writecell([busHeader; {'ABus', 'X', 'Bus: ZBus', 'Accept'; 'ZBus', 'Y', 'double', 'Accept'}], forward);
+    summary = sync_bus_interfaces_from_excel(forward, later, 'all', 'apply');
+    assert(summary.Saved && summary.Added == 2);
+    summary = sync_bus_interfaces_from_excel(forward, later, 'all', 'preview');
+    assert(isempty(summary.Changes));
 
     % GUI: filters keep ticks, and a declined confirmation edits nothing.
     config = struct('SourceXlsx', workbook, 'ProjectRoot', folder, 'ProjectFolderName', 'project', ...
@@ -953,6 +974,8 @@ function local_testSafetyRegressions(sandbox)
     filter.Value = 'All changes';
     filter.ValueChangedFcn(filter, []);
     search = find('SearchChanges');
+    search.ValueChangingFcn(search, struct('Value', 'SINGLE'));
+    assert(size(details.Data, 1) == 1, 'Search must update while typing.');
     search.Value = 'SINGLE';
     search.ValueChangedFcn(search, []);
     assert(isequal(details.Data(:, 3), {'SafeBus.New'}) && ~details.Data{1, 1});

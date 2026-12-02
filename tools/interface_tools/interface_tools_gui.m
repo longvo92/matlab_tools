@@ -138,6 +138,7 @@ function fig = interface_tools_gui(opts)
         'ValueChangedFcn', @(~, ~) refreshTable());
     searchEdit = uieditfield(filterGrid, 'text', 'Tag', 'SearchChanges', ...
         'Placeholder', 'Search bus, element, property or value...', ...
+        'ValueChangingFcn', @(~, event) refreshTable(event.Value), ...
         'ValueChangedFcn', @(~, ~) refreshTable());
     shownLabel = uilabel(filterGrid, 'Text', '', 'Tag', 'ShownCount', ...
         'HorizontalAlignment', 'right');
@@ -481,6 +482,7 @@ function fig = interface_tools_gui(opts)
         if isempty(previewReport), return; end
         row = event.Indices(1);
         if event.Indices(2) ~= 1, return; end
+        if row > numel(visibleRows), return; end
         source = visibleRows(row);
         chosenRows(source) = logical(event.NewData) && previewReport.Selectable(source);
         detailTable.Data{row, 1} = chosenRows(source);
@@ -508,7 +510,8 @@ function fig = interface_tools_gui(opts)
         if count > 0, syncButton.Enable = 'on'; end
     end
 
-    function refreshTable()
+    function refreshTable(query)
+        % Refresh while typing, so a click never reaches rows of an older search.
         % Filtering changes only the view; ticks stay in chosenRows.
         removeStyle(detailTable);
         if isempty(previewReport)
@@ -527,7 +530,8 @@ function fig = interface_tools_gui(opts)
             case 'Read-only'
                 keep = ~previewReport.Selectable;
         end
-        query = strtrim(searchEdit.Value);
+        if nargin < 1, query = searchEdit.Value; end
+        query = strtrim(query);
         if ~isempty(query)
             found = contains(string(table2cell(changes)), query, 'IgnoreCase', true);
             keep = keep & any(reshape(found, height(changes), width(changes)), 2);
@@ -610,7 +614,9 @@ function local_requireOwnBackends(toolFolder)
     names = {'sync_bus_interfaces_from_excel', 'generate_simulink_parameters'};
     for k = 1:numel(names)
         found = which(names{k});
-        if ~strcmpi(fileparts(found), toolFolder)
+        if isempty(found)
+            error('InterfaceTools:MissingBackend', 'Backend not found: %s.m in %s.', names{k}, toolFolder);
+        elseif ~strcmpi(fileparts(found), toolFolder)
             error('InterfaceTools:ShadowedBackend', ...
                 'Another copy of %s would run: %s. Change folder or remove that copy.', names{k}, found);
         end

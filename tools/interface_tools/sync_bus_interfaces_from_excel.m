@@ -545,15 +545,6 @@ function [added, removed, newInterfaces, referencedSkipped] = applyDifferences(a
             elementObj.Dimensions = dimensionsText;
             if ~isempty(row.unit), elementObj.Type.Unit = row.unit; end
             if ~isempty(row.description), elementObj.Description = row.description; end
-            % The API accepts missing named types, then cannot read the element back.
-            try
-                local_readElement(bus, elementObj);
-            catch cause
-                problem = MException('InterfaceTools:InvalidType', ...
-                    'Cannot use DataType "%s" for %s.%s (%s). No changes were saved.', ...
-                    row.dataType, bus, row.element, row.origin);
-                throw(addCause(problem, cause));
-            end
             added = added + 1;
             logMessage('  [+] %s.%s\n', bus, row.element);
         end
@@ -566,6 +557,25 @@ function [added, removed, newInterfaces, referencedSkipped] = applyDifferences(a
             removeElement(interfaceObj, elemName);
             removed = removed + 1;
             logMessage('  [-] %s.%s\n', bus, elemName);
+        end
+    end
+    local_verifyAdditions(archData, expected, addKeys);
+end
+
+function local_verifyAdditions(archData, expected, addKeys)
+% The API accepts missing named types, then cannot read the element back.
+% Check after all edits: a type may refer to a bus created later in this Apply.
+    for i = 1:numel(addKeys)
+        row = expected(addKeys{i});
+        localNames = getInterfaceNames(archData, 'LookInsideDictReferences', false);
+        if ~ismember(row.bus, localNames), continue; end % Referenced: not edited.
+        try
+            local_readElement(row.bus, getElement(getInterface(archData, row.bus), row.element));
+        catch cause
+            problem = MException('InterfaceTools:InvalidType', ...
+                'Cannot use DataType "%s" for %s.%s (%s). No changes were saved.', ...
+                row.dataType, row.bus, row.element, row.origin);
+            throw(addCause(problem, cause));
         end
     end
 end

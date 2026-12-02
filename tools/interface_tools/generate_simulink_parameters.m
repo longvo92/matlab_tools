@@ -85,6 +85,7 @@ function result = generate_simulink_parameters(xlsxFile, outputFile, selectedShe
 
         required = {'Status', 'Parameter', 'Value', 'DataType', 'Element'};
         hdrRow = 0;
+        brokenHeader = false;
         cols = zeros(1, numel(required));
         for r = 1:min(size(cells, 1), 30)
             headers = cellfun(@cellText, cells(r, :), 'UniformOutput', false);
@@ -96,6 +97,7 @@ function result = generate_simulink_parameters(xlsxFile, outputFile, selectedShe
                     indices(k) = idx;
                 end
             end
+            brokenHeader = brokenHeader || all(indices(2:3) > 0);
             if all(indices > 0)
                 if nnz(strcmp(headers, 'status')) > 1
                     error('InterfaceTools:AmbiguousParameterStatus', ...
@@ -108,6 +110,8 @@ function result = generate_simulink_parameters(xlsxFile, outputFile, selectedShe
         end
         if hdrRow == 0
             local_warn(opts, 'Sheet "%s": required headers not found. Skipping.', sheet);
+            % Parameter and Value headers show this is not just a note sheet.
+            warnings = warnings + brokenHeader;
             continue;
         end
 
