@@ -1,6 +1,6 @@
 function fig = interface_tools_gui(opts)
 %INTERFACE_TOOLS_GUI Preview/sync interfaces and generate parameter M-files.
-% Version: 2.0.0 (Interface tools bundle).
+% Version: 2.1.0 (Interface tools bundle).
 %   interface_tools_gui
 %   fig = interface_tools_gui(struct('ConfigFile', 'my_config.json'))
 %
@@ -19,7 +19,8 @@ function fig = interface_tools_gui(opts)
 % replaces the confirmation dialogs (automation/tests).
 % Search and the action filter change only the view; hidden ticks are kept.
 %
-% Requires MATLAB/Simulink R2024a+ and the two adjacent backend M-files.
+% The window is interface_tools_gui.html; MATLAB owns all state and checks every request.
+% Requires MATLAB/Simulink R2024a+, that HTML file, and the two adjacent backend M-files.
 % SLDD operations read Data Interfaces directly from Architectural Data.
 % No exporter or intermediate workbook is needed.
 % Activity log streams backend progress and retains all session messages.
@@ -45,144 +46,128 @@ function fig = interface_tools_gui(opts)
     unreadableSheets = strings(1, 0);
     previewReport = [];
     chosenRows = false(0, 1);
-    visibleRows = zeros(0, 1);
+    revision = 0;
+    sentLog = 0;
     busy = false;
     logLines = {'Ready. Choose an Excel workbook.'};
     logClock = tic;
     screen = get(groot, 'ScreenSize');
     windowSize = [min(1180, screen(3)-80), min(920, screen(4)-100)];
 
-    fig = uifigure('Name', 'Interface Tools', ...
-        'Position', [40 40 windowSize], 'Color', [0.97 0.98 0.99], ...
-        'AutoResizeChildren', 'off', 'CloseRequestFcn', @(~, ~) closeGui());
-    layout = uigridlayout(fig, [7 1], 'RowHeight', {28, 72, 320, 32, 32, 220, 180}, ...
-        'Padding', [16 12 16 12], 'RowSpacing', 8, 'Scrollable', 'on');
-    fig.SizeChangedFcn = @(~, ~) resizeLayout();
-    uilabel(layout, 'Text', 'Interface Tools', 'FontSize', 20, 'FontWeight', 'bold');
-    sourceGrid = uigridlayout(layout, [2 3], 'RowHeight', {30, 22}, ...
-        'ColumnWidth', {90, '1x', 90}, 'Padding', [0 0 0 0]);
-    uilabel(sourceGrid, 'Text', 'Source XLSX', 'FontWeight', 'bold');
-    excelEdit = uieditfield(sourceGrid, 'text', 'Tag', 'SourceXlsx', ...
-        'Placeholder', 'Select the Excel interface file...', ...
-        'ValueChangedFcn', @(~, ~) loadExcel());
-    browseButton = uibutton(sourceGrid, 'push', 'Text', 'Browse...', ...
-        'ButtonPushedFcn', @(~, ~) browseExcel());
-    uilabel(sourceGrid, 'Text', 'Project', 'FontWeight', 'bold');
-    projectLabel = uilabel(sourceGrid, 'Text', 'Automatic project discovery', ...
-        'Interpreter', 'none');
-    projectLabel.Layout.Column = [2 3];
+    page = fullfile(toolFolder, 'interface_tools_gui.html');
+    if ~isfile(page)
+        error('InterfaceTools:MissingPage', 'Interface page not found: %s', page);
+    end
+    view = struct('Source', '', 'Project', 'Automatic project discovery', ...
+        'Parameters', config.ParametersFile, 'Sldd', config.SlddFile, 'SlddLevel', '', ...
+        'Sheets', {{}}, 'SelectedSheets', {{}}, 'Unreadable', {{}}, ...
+        'SheetCount', 'No workbook loaded', 'Detail', 'Run Preview, then tick changes to apply.', ...
+        'Level', '', 'Chosen', {{}}, 'Busy', false);
 
-    sections = uigridlayout(layout, [1 2], 'ColumnWidth', {'1x', '2x'}, ...
-        'Padding', [0 0 0 0], 'ColumnSpacing', 12);
-    parameterPanel = uipanel(sections, 'Title', 'Parameter M-file', 'FontWeight', 'bold');
-    pg = uigridlayout(parameterPanel, [5 1], ...
-        'RowHeight', {20, 44, 24, 32, '1x'}, 'Padding', [12 10 12 10]);
-    uilabel(pg, 'Text', 'Output file', 'FontWeight', 'bold');
-    parametersLabel = uilabel(pg, 'Text', config.ParametersFile, ...
-        'WordWrap', 'on', 'Interpreter', 'none');
-    uilabel(pg, 'Text', 'Always processes ALL parameter sheets.');
-    parameterButton = uibutton(pg, 'push', ...
-        'Text', 'Generate Parameters', 'FontWeight', 'bold', 'Tag', 'GenerateParameters', ...
-        'ButtonPushedFcn', @(~, ~) runTasks('parameters'));
-
-    slddPanel = uipanel(sections, 'Title', 'SLDD interfaces', 'FontWeight', 'bold');
-    sg = uigridlayout(slddPanel, [5 2], ...
-        'RowHeight', {36, 22, '1x', 28, 32}, 'ColumnWidth', {'1x', '1x'}, ...
-        'Padding', [12 8 12 8], 'RowSpacing', 4);
-    slddLabel = uilabel(sg, 'Text', config.SlddFile, ...
-        'WordWrap', 'on', 'Interpreter', 'none');
-    slddLabel.Layout.Column = [1 2];
-    sheetCountLabel = uilabel(sg, 'Text', 'Models / sheets: no workbook loaded');
-    sheetCountLabel.Layout.Column = [1 2];
-    sheetList = uilistbox(sg, 'Tag', 'SyncSheets', ...
-        'Items', {}, 'Value', {}, 'Multiselect', 'on', ...
-        'ValueChangedFcn', @(~, ~) updateSelectionCount(), ...
-        'Tooltip', 'Use Ctrl or Shift to select multiple models.');
-    sheetList.Layout.Column = [1 2];
-    selectionGrid = uigridlayout(sg, [1 2], 'RowHeight', {28}, 'Padding', [0 0 0 0]);
-    selectionGrid.Layout.Column = [1 2];
-    selectButton = uibutton(selectionGrid, 'Text', 'Select all', ...
-        'ButtonPushedFcn', @(~, ~) selectAllSheets());
-    clearButton = uibutton(selectionGrid, 'Text', 'Clear selection', ...
-        'ButtonPushedFcn', @(~, ~) clearSheets());
-    previewButton = uibutton(sg, 'push', 'Text', '1. Preview differences', 'Tag', 'PreviewSldd', ...
-        'FontWeight', 'bold', 'BackgroundColor', [0.10 0.37 0.67], 'FontColor', [1 1 1], ...
-        'ButtonPushedFcn', @(~, ~) runTasks('preview'));
-    syncButton = uibutton(sg, 'push', 'Text', '2. Apply selected (0)', 'Tag', 'SyncSldd', 'Enable', 'off', ...
-        'FontWeight', 'bold', 'BackgroundColor', [0.12 0.48 0.25], 'FontColor', [1 1 1], ...
-        'ButtonPushedFcn', @(~, ~) runTasks('sync'));
-    actionButtons = [previewButton, syncButton, parameterButton];
-    inputControls = [excelEdit, browseButton, sheetList, selectButton, clearButton];
-
-    detailHeader = uigridlayout(layout, [1 3], ...
-        'ColumnWidth', {145, 120, '1x'}, 'RowHeight', {32}, ...
-        'Padding', [0 0 0 0], 'ColumnSpacing', 8);
-    detailLabel = uilabel(detailHeader, 'Text', 'Run Preview, then tick changes to apply.', ...
-        'FontWeight', 'bold');
-    detailLabel.Layout.Row = 1;
-    detailLabel.Layout.Column = 3;
-    selectChangesButton = uibutton(detailHeader, 'Text', 'Select all shown', 'Tag', 'SelectChanges', ...
-        'Tooltip', 'Tick every editable row that the filter shows.', ...
-        'ButtonPushedFcn', @(~, ~) selectChanges(true));
-    selectChangesButton.Layout.Row = 1;
-    selectChangesButton.Layout.Column = 1;
-    clearChangesButton = uibutton(detailHeader, 'Text', 'Clear all', 'Tag', 'ClearChanges', ...
-        'Tooltip', 'Untick every row, including rows hidden by the filter.', ...
-        'ButtonPushedFcn', @(~, ~) selectChanges(false));
-    clearChangesButton.Layout.Row = 1;
-    clearChangesButton.Layout.Column = 2;
-    filterGrid = uigridlayout(layout, [1 3], 'ColumnWidth', {145, '1x', 190}, ...
-        'RowHeight', {26}, 'Padding', [0 0 0 0], 'ColumnSpacing', 8);
-    actionFilter = uidropdown(filterGrid, 'Tag', 'ActionFilter', ...
-        'Items', {'All changes', 'ADD', 'REMOVE', 'PROPERTY_DIFF', 'Ticked', 'Read-only'}, ...
-        'ValueChangedFcn', @(~, ~) refreshTable());
-    searchEdit = uieditfield(filterGrid, 'text', 'Tag', 'SearchChanges', ...
-        'Placeholder', 'Search bus, element, property or value...', ...
-        'ValueChangingFcn', @(~, event) refreshTable(event.Value), ...
-        'ValueChangedFcn', @(~, ~) refreshTable());
-    shownLabel = uilabel(filterGrid, 'Text', '', 'Tag', 'ShownCount', ...
-        'HorizontalAlignment', 'right');
-    detailTable = uitable(layout, 'Tag', 'InterfaceDifferences', ...
-        'Data', cell(0, 6), 'ColumnName', {'Apply', 'Action', 'Bus.Element', 'Property', 'XLSX', 'SLDD'}, ...
-        'ColumnFormat', {'logical', 'char', 'char', 'char', 'char', 'char'}, ...
-        'ColumnWidth', {50, 120, 210, 95, '1x', '1x'}, 'RowName', {}, ...
-        'ColumnEditable', [true false false false false false], ...
-        'CellEditCallback', @(~, event) editChange(event));
-    inputControls = [inputControls, selectChangesButton, clearChangesButton, detailTable, actionFilter, searchEdit];
-    logPanel = uipanel(layout, 'Title', 'Activity log', 'FontWeight', 'bold');
-    logGrid = uigridlayout(logPanel, [2 1], 'RowHeight', {22, '1x'}, ...
-        'Padding', [8 6 8 6], 'RowSpacing', 4);
-    logHeader = uigridlayout(logGrid, [1 2], 'ColumnWidth', {'1x', 190}, 'Padding', [0 0 0 0]);
-    logState = uilabel(logHeader, 'Text', 'Ready', 'Tag', 'ActivityStatus');
-    followLog = uicheckbox(logHeader, 'Text', 'Follow latest (newest first)', 'Value', true, 'Tag', 'FollowLog', ...
-        'ValueChangedFcn', @(~, ~) flushLog());
-    logArea = uitextarea(logGrid, 'Editable', 'off', 'Value', logLines, ...
-        'Tag', 'ActivityLog', 'FontName', 'Consolas', 'WordWrap', 'on');
-    resizeLayout();
+    fig = uifigure('Name', 'Interface Tools', 'Position', [40 40 windowSize], ...
+        'Color', [0.94 0.94 0.97], 'CloseRequestFcn', @(~, ~) closeGui());
+    layout = uigridlayout(fig, [1 1], 'Padding', [0 0 0 0]);
+    html = uihtml(layout, 'Tag', 'InterfaceView', ...
+        'HTMLEventReceivedFcn', @(~, event) handleEvent(event));
+    html.HTMLSource = page;
+    sendRows();
+    pushState();
     if ~isempty(config.SourceXlsx)
-        excelEdit.Value = config.SourceXlsx;
+        view.Source = config.SourceXlsx;
         loadExcel();
+    end
+
+    % ------------------------------------------------------------
+    % Requests from the page (never trusted: names, types and rows are checked)
+    % ------------------------------------------------------------
+    function handleEvent(event)
+        data = event.HTMLEventData;
+        name = char(event.HTMLEventName);
+        if strcmp(name, 'Ready')
+            html.UserData.Ready = true;
+            sendRows();
+            pushState();
+            sentLog = 0;
+            sendEventToHTMLSource(html, 'LogReset', {});
+            flushLog();
+            return;
+        end
+        if busy, return; end
+        switch name
+            case 'Browse'
+                browseExcel();
+            case 'Load'
+                if hasText(data, 'path')
+                    view.Source = char(data.path);
+                    loadExcel();
+                end
+            case 'AllSheets'
+                selectSheets(view.Sheets);
+            case 'Sheet'
+                if hasText(data, 'name') && isfield(data, 'value') && ...
+                        islogical(data.value) && isscalar(data.value)
+                    names = setdiff(view.SelectedSheets, {char(data.name)});
+                    if data.value, names = [reshape(names, 1, []), {char(data.name)}]; end
+                    selectSheets(names);
+                end
+            case 'Sheets'
+                if isstruct(data) && isfield(data, 'names')
+                    selectSheets(data.names);
+                end
+            case 'Preview'
+                runTasks('preview');
+            case 'Generate'
+                runTasks('parameters');
+            case 'Apply'
+                if isCurrent(data), runTasks('sync', data); end
+            case 'Tick'
+                if isCurrent(data), tickRows(data); end
+        end
+    end
+
+    function tf = hasText(data, field)
+        tf = isstruct(data) && isscalar(data) && isfield(data, field) && ...
+            (ischar(data.(field)) || isstring(data.(field)));
+    end
+
+    function tf = isCurrent(data)
+        % Reject clicks made on rows of an older preview.
+        tf = ~isempty(previewReport) && isstruct(data) && isscalar(data) && ...
+            isfield(data, 'revision') && isequal(data.revision, revision);
+    end
+
+    function tickRows(data)
+        if ~all(isfield(data, {'rows', 'value'})) || ~islogical(data.value) || ~isscalar(data.value)
+            return;
+        end
+        rows = data.rows;
+        if ~isnumeric(rows) || any(~ismember(rows(:), 1:numel(chosenRows))), return; end
+        chosenRows(rows) = data.value & previewReport.Selectable(rows);
+        pushState();
+    end
+
+    function selectSheets(names)
+        if isempty(names), names = {}; end
+        if ~iscellstr(names) && ~isstring(names) && ~ischar(names), return; end
+        names = reshape(cellstr(names), 1, []);
+        view.SelectedSheets = reshape(view.Sheets(ismember(view.Sheets, names)), 1, []);
+        updateSelectionCount();
+        pushState();
     end
 
     % ------------------------------------------------------------
     % Select source XLSX / discover project
     % ------------------------------------------------------------
-    function resizeLayout()
-        % Keep the table usable on short displays; overflow scrolls as a whole.
-        fixedHeight = 28 + 72 + 320 + 32 + 32 + 180 + 24 + 6*8;
-        layout.RowHeight{6} = max(220, fig.Position(4) - fixedHeight);
-        valueWidth = {'1x', '1x'};
-        if fig.Position(3) < 1000, valueWidth = {330, 330}; end % Scroll, do not clip.
-        detailTable.ColumnWidth(5:6) = valueWidth;
-    end
-
     function browseExcel()
+        enableActions('off');
+        restore = onCleanup(@() enableActions('on'));
         [filename, folder] = uigetfile( ...
             {'*.xlsx;*.xlsm', 'Excel workbooks (*.xlsx, *.xlsm)'}, ...
             'Select interface XLSX');
         if isequal(filename, 0), return; end
         if ~isvalid(fig), return; end
-        excelEdit.Value = fullfile(folder, filename);
+        clear restore;
+        view.Source = fullfile(folder, filename);
         loadExcel();
     end
 
@@ -190,21 +175,22 @@ function fig = interface_tools_gui(opts)
         if busy, return; end
         enableActions('off');
         restoreButtons = onCleanup(@() enableActions('on'));
-        source = strtrim(excelEdit.Value);
+        source = strtrim(view.Source);
         projectRoot = '';
         slddFile = '';
         parametersFile = '';
         knownSheets = strings(1, 0);
         unreadableSheets = strings(1, 0);
-        sheetList.Items = {};
-        sheetList.Value = {};
-        projectLabel.Text = 'Automatic project discovery';
-        slddLabel.Text = config.SlddFile;
-        slddLabel.FontColor = [0.37 0.40 0.45];
-        parametersLabel.Text = config.ParametersFile;
+        view.Unreadable = {};
+        view.Sheets = {};
+        view.SelectedSheets = {};
+        view.Project = 'Automatic project discovery';
+        view.Sldd = config.SlddFile;
+        view.SlddLevel = '';
+        view.Parameters = config.ParametersFile;
         resetPreview();
-        detailLabel.Text = 'SLDD differences: run Preview to compare.';
-        sheetCountLabel.Text = 'No sheets loaded';
+        view.Detail = 'SLDD differences: run Preview to compare.';
+        view.SheetCount = 'No sheets loaded';
         if isempty(source), return; end
         if ~isfile(source)
             appendLog('XLSX file does not exist: ' + string(source));
@@ -215,7 +201,7 @@ function fig = interface_tools_gui(opts)
         [resolved, info] = fileattrib(source);
         if resolved
             source = info.Name;
-            excelEdit.Value = source;
+            view.Source = source;
         end
 
         try
@@ -230,23 +216,20 @@ function fig = interface_tools_gui(opts)
             parametersFile = local_resolvePath(config.ParametersFile, projectRoot);
             slddFile = findProjectSldd(projectRoot, config.SlddFile);
 
-            projectLabel.Text = projectRoot;
+            view.Project = projectRoot;
             if isempty(slddFile)
-                slddLabel.Text = ['NOT FOUND: ' config.SlddFile];
-                slddLabel.FontColor = [0.75 0.20 0.18];
+                view.Sldd = ['NOT FOUND: ' config.SlddFile];
+                view.SlddLevel = 'error';
                 appendLog('SLDD not found/ambiguous. Parameter generation is still available.');
             else
-                slddLabel.Text = slddFile;
+                view.Sldd = slddFile;
                 if ~strcmpi(slddFile, local_resolvePath(config.SlddFile, projectRoot))
-                    slddLabel.Text = ['AUTO-DETECTED: ' slddFile];
-                    slddLabel.FontColor = [0.70 0.40 0];
+                    view.Sldd = ['AUTO-DETECTED: ' slddFile];
+                    view.SlddLevel = 'warn';
                     appendLog('[WARNING] Configured SLDD not found; using the only SLDD in the project.');
                 end
             end
-            projectLabel.Tooltip = projectRoot;
-            slddLabel.Tooltip = slddLabel.Text;
-            parametersLabel.Text = parametersFile;
-            parametersLabel.Tooltip = parametersFile;
+            view.Parameters = parametersFile;
             appendLog('Source XLSX: ' + string(source));
             appendLog('SLDD: ' + string(slddFile));
             appendLog('Project: ' + string(projectRoot));
@@ -264,8 +247,8 @@ function fig = interface_tools_gui(opts)
                     appendLog(sprintf('[WARNING] Cannot read sheet %s: %s', sheets(k), ME.message));
                 end
             end
-            sheetList.Items = cellstr(knownSheets);
-            sheetList.Value = sheetList.Items;
+            view.Sheets = cellstr(knownSheets);
+            view.SelectedSheets = view.Sheets;
             updateSelectionCount();
             appendLog(sprintf('Loaded %d interface sheet(s). Generate processes ALL sheets.', ...
                 numel(knownSheets)));
@@ -293,41 +276,29 @@ function fig = interface_tools_gui(opts)
         end
     end
 
-    function selectAllSheets()
-        sheetList.Value = sheetList.Items;
-        updateSelectionCount();
-    end
-
-    function clearSheets()
-        sheetList.Value = {};
-        updateSelectionCount();
-    end
-
     function updateSelectionCount()
-        sheetCountLabel.Text = sprintf('%d / %d model(s) selected for SLDD sync', ...
-            numel(sheetList.Value), numel(knownSheets));
-        sheetCountLabel.Tooltip = '';
+        view.SheetCount = sprintf('%d / %d model(s) selected for SLDD sync', ...
+            numel(view.SelectedSheets), numel(knownSheets));
+        view.Unreadable = cellstr(unreadableSheets);
         if ~isempty(unreadableSheets)
-            sheetCountLabel.Text = sprintf('%s - %d unreadable sheet(s)', ...
-                sheetCountLabel.Text, numel(unreadableSheets));
-            sheetCountLabel.Tooltip = strjoin(unreadableSheets, ', ');
+            view.SheetCount = sprintf('%s - %d unreadable sheet(s)', view.SheetCount, numel(unreadableSheets));
         end
         resetPreview();
-        detailLabel.Text = 'SLDD differences: selection changed. Run Preview to compare.';
+        view.Detail = 'SLDD differences: selection changed. Run Preview to compare.';
     end
 
     % ------------------------------------------------------------
     % Run existing tools
     % ------------------------------------------------------------
-    function runTasks(task)
+    function runTasks(task, data)
         if busy, return; end
         enableActions('off');
         restoreButtons = onCleanup(@() enableActions('on'));
-        source = strtrim(excelEdit.Value);
+        source = strtrim(view.Source);
         doSync = ismember(task, {'preview', 'sync'});
         doParams = strcmp(task, 'parameters');
         doApply = strcmp(task, 'sync');
-        selected = string(sheetList.Value);
+        selected = string(view.SelectedSheets);
         selected = selected(:).';
 
         if ~isfile(source)
@@ -365,7 +336,10 @@ function fig = interface_tools_gui(opts)
                 appendLog('No editable changes selected.');
                 return;
             end
-            hidden = sum(chosen) - sum(chosen(visibleRows));
+            hidden = 0; % Reported by the page filter; used only in the question.
+            if isfield(data, 'hidden') && isnumeric(data.hidden) && isscalar(data.hidden)
+                hidden = data.hidden;
+            end
             message = local_applyMessage(previewReport.Changes(chosen, :), hidden, slddFile);
             if ~confirmAction(message, 'Confirm SLDD changes', 'Apply')
                 appendLog('Apply cancelled. SLDD was not changed.');
@@ -396,20 +370,20 @@ function fig = interface_tools_gui(opts)
                         summary.Added, summary.Removed, summary.Updated, summary.Saved));
                 end
                 resetPreview();
-                detailLabel.Text = 'Comparing Excel buses with SLDD ...';
+                view.Detail = 'Comparing Excel buses with SLDD ...';
+                pushState();
                 drawnow;
                 previewReport = sync_bus_interfaces_from_excel(source, slddFile, requested, previewOptions);
                 chosenRows = false(height(previewReport.Changes), 1);
-                refreshTable();
-                detailLabel.Text = sprintf('%d ADD, %d REMOVE, %d PROPERTY_DIFF', ...
+                sendRows();
+                view.Detail = sprintf('%d ADD, %d REMOVE, %d PROPERTY_DIFF', ...
                     previewReport.ToAdd, previewReport.ToRemove, previewReport.MetadataMismatch);
                 locked = sum(~previewReport.Selectable);
                 if isempty(previewReport.Changes)
-                    detailLabel.Text = 'No differences to apply for the selected sheets.';
+                    view.Detail = 'No differences to apply for the selected sheets.';
                 elseif locked > 0
-                    detailLabel.Text = sprintf('%s - %d read-only (referenced SLDD)', detailLabel.Text, locked);
+                    view.Detail = sprintf('%s - %d read-only (referenced SLDD)', view.Detail, locked);
                 end
-                updateApplyState();
                 appendLog(sprintf('Preview: %d ADD, %d REMOVE, %d PROPERTY_DIFF; %d editable changes.', ...
                     previewReport.ToAdd, previewReport.ToRemove, previewReport.MetadataMismatch, ...
                     sum(previewReport.Selectable)));
@@ -426,7 +400,7 @@ function fig = interface_tools_gui(opts)
                 if result.Warnings > 0
                     finished = sprintf('Finished with %d warning(s). Check the log for skipped rows.', ...
                         result.Warnings);
-                    logState.FontColor = [0.70 0.40 0];
+                    view.Level = 'warn';
                 end
             end
             appendLog(finished);
@@ -434,11 +408,11 @@ function fig = interface_tools_gui(opts)
             if ~isvalid(fig), return; end
             if doSync
                 resetPreview();
-                detailLabel.Text = 'Run Preview again. See activity log.';
+                view.Detail = 'Run Preview again. See activity log.';
             end
             appendLog(getReport(ME, 'extended', 'hyperlinks', 'off'));
             appendLog('ERROR: ' + string(ME.message));
-            logState.FontColor = [0.75 0.20 0.18];
+            view.Level = 'error';
             fprintf(2, '\n%s\n', getReport(ME, 'extended', 'hyperlinks', 'off'));
             uialert(fig, ME.message, 'Tool failed', 'Icon', 'error');
         end
@@ -447,16 +421,10 @@ function fig = interface_tools_gui(opts)
     function enableActions(state)
         busy = strcmp(state, 'off');
         if ~isvalid(fig), return; end
-        fig.Pointer = 'arrow';
-        if busy
-            fig.Pointer = 'watch';
-            logState.FontColor = [0 0 0];
-        end
-        controls = [actionButtons, inputControls];
-        for k = 1:numel(controls)
-            controls(k).Enable = state;
-        end
-        if strcmp(state, 'on'), updateApplyState(); end
+        if busy, view.Level = ''; end
+        view.Busy = busy;
+        pushState();
+        if busy, drawnow; end % Queued clicks must not start inside a cleanup.
     end
 
     function closeGui()
@@ -471,86 +439,26 @@ function fig = interface_tools_gui(opts)
     function resetPreview()
         previewReport = [];
         chosenRows = false(0, 1);
-        actionFilter.Value = 'All changes';
-        searchEdit.Value = '';
-        refreshTable();
-        syncButton.Enable = 'off';
-        syncButton.Text = '2. Apply selected (0)';
+        sendRows();
     end
 
-    function editChange(event)
-        if isempty(previewReport), return; end
-        row = event.Indices(1);
-        if event.Indices(2) ~= 1, return; end
-        if row > numel(visibleRows), return; end
-        source = visibleRows(row);
-        chosenRows(source) = logical(event.NewData) && previewReport.Selectable(source);
-        detailTable.Data{row, 1} = chosenRows(source);
-        updateApplyState();
-    end
-
-    function selectChanges(selected)
-        if isempty(previewReport), return; end
-        if selected
-            chosenRows(visibleRows) = previewReport.Selectable(visibleRows);
-        else
-            chosenRows(:) = false;
-        end
-        refreshTable();
-        updateApplyState();
-    end
-
-    function updateApplyState()
-        count = 0;
+    function sendRows()
+        revision = revision + 1;
+        rows = struct('Action', {}, 'Interface', {}, 'Property', {}, ...
+            'SourceValue', {}, 'TargetValue', {}, 'Selectable', {});
         if ~isempty(previewReport)
-            count = sum(chosenRows & previewReport.Selectable);
+            changes = previewReport.Changes;
+            changes.Selectable = previewReport.Selectable;
+            rows = table2struct(changes);
         end
-        syncButton.Text = sprintf('2. Apply selected (%d)', count);
-        syncButton.Enable = 'off';
-        if count > 0, syncButton.Enable = 'on'; end
+        html.UserData.Rows = rows; % Readable mirror for tests.
+        html.UserData.Revision = revision;
+        sendEventToHTMLSource(html, 'Rows', struct('Revision', revision, 'Items', {num2cell(rows)}));
     end
 
-    function refreshTable(query)
-        % Refresh while typing, so a click never reaches rows of an older search.
-        % Filtering changes only the view; ticks stay in chosenRows.
-        removeStyle(detailTable);
-        if isempty(previewReport)
-            visibleRows = zeros(0, 1);
-            detailTable.Data = cell(0, 6);
-            shownLabel.Text = '';
-            return;
-        end
-        changes = previewReport.Changes;
-        keep = true(height(changes), 1);
-        switch actionFilter.Value
-            case {'ADD', 'REMOVE', 'PROPERTY_DIFF'}
-                keep = strcmp(changes.Action, actionFilter.Value);
-            case 'Ticked'
-                keep = chosenRows;
-            case 'Read-only'
-                keep = ~previewReport.Selectable;
-        end
-        if nargin < 1, query = searchEdit.Value; end
-        query = strtrim(query);
-        if ~isempty(query)
-            found = contains(string(table2cell(changes)), query, 'IgnoreCase', true);
-            keep = keep & any(reshape(found, height(changes), width(changes)), 2);
-        end
-        visibleRows = find(keep);
-        detailTable.Data = [num2cell(chosenRows(visibleRows)), table2cell(changes(visibleRows, :))];
-        shownLabel.Text = sprintf('%d of %d shown', numel(visibleRows), height(changes));
-        colors = {'ADD', [0.88 0.96 0.89]; 'REMOVE', [0.99 0.89 0.88]; 'PROPERTY_DIFF', [1.00 0.96 0.83]};
-        for k = 1:size(colors, 1)
-            rows = find(strcmp(changes.Action(visibleRows), colors{k, 1}));
-            if ~isempty(rows)
-                addStyle(detailTable, uistyle('BackgroundColor', colors{k, 2}), ...
-                    'cell', [rows, repmat(2, numel(rows), 1)]);
-            end
-        end
-        rows = find(~previewReport.Selectable(visibleRows));
-        if ~isempty(rows)
-            addStyle(detailTable, uistyle('FontColor', [0.45 0.45 0.45], 'FontAngle', 'italic'), 'row', rows);
-        end
+    function pushState()
+        view.Chosen = num2cell(chosenRows);
+        html.Data = view;
     end
 
     function accepted = confirmAction(message, titleText, actionText)
@@ -574,18 +482,19 @@ function fig = interface_tools_gui(opts)
             entries{k} = sprintf('[%s] %s', stamp, lines{k});
         end
         logLines{end+1, 1} = strjoin(entries, newline);
-        logState.Text = lines{end};
-        logState.Tooltip = message;
         if echo || toc(logClock) >= 0.1, flushLog(); end
         if echo, fprintf('[GUI] %s\n', message); end
     end
 
     function flushLog()
-        if ~isvalid(fig) || ~followLog.Value, return; end
-        logArea.Value = flipud(logLines);
-        drawnow;
         if ~isvalid(fig), return; end
-        scroll(logArea, 'top');
+        html.UserData.Log = logLines; % Readable mirror for tests.
+        fresh = logLines(sentLog+1:end);
+        if ~isempty(fresh)
+            sentLog = numel(logLines);
+            sendEventToHTMLSource(html, 'Log', reshape(fresh, 1, []));
+        end
+        drawnow;
         logClock = tic;
     end
 

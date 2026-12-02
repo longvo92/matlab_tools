@@ -67,6 +67,13 @@
 
 - Read only the selected model sheets for GUI interface Preview and Apply.
 
+### 2.1.0 - 2026-12-02
+
+- Replace the window with an offline HTML page, `interface_tools_gui.html`. Copy it
+  with the other bundle files. Old control tags are gone; automate the `InterfaceView`
+  component instead.
+- Show workbook text as plain text and reject malformed or outdated page requests.
+
 ### 2.0.0 - 2026-12-02
 
 - **Breaking:** sync calls without an explicit mode now preview. Pass `"apply"`
