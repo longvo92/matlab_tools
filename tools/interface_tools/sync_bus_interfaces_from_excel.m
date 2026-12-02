@@ -1,6 +1,6 @@
 function summary = sync_bus_interfaces_from_excel(xlsxFile, slddFile, selectedSheets, modeOrLegacyExport, mode)
 %SYNC_BUS_INTERFACES_FROM_EXCEL Compare Excel with SLDD Data Interfaces directly.
-% Version: 1.10.2 (Interface tools bundle).
+% Version: 2.0.0 (Interface tools bundle).
 %
 % Requires MATLAB/Simulink R2024a+. Reads ARCHITECTURAL DATA Data Interfaces.
 % Returns summary.Changes: complete Action/Interface/Property/SourceValue/TargetValue table.
@@ -17,7 +17,8 @@ function summary = sync_bus_interfaces_from_excel(xlsxFile, slddFile, selectedSh
 %   opts = struct('Mode', 'apply', 'SelectedChanges', preview.Changes(rows, :), ...
 %       'ExpectedSnapshot', {preview.Snapshot});
 %   summary = sync_bus_interfaces_from_excel(sourceXlsx, slddFile, "all", opts)
-% opts.Mode defaults to preview. SelectedChanges is an Action/Interface table;
+% Every call form defaults to preview; only an explicit "apply" edits the SLDD.
+% SelectedChanges is an Action/Interface table;
 % include Property when selecting PROPERTY_DIFF rows to identify each field;
 % an empty selection applies nothing. Omit it to retain legacy apply-all behavior.
 % ExpectedSnapshot rejects changes to compared data since Preview.
@@ -62,7 +63,7 @@ function summary = sync_bus_interfaces_from_excel(xlsxFile, slddFile, selectedSh
 %
     if nargin < 3 || isempty(selectedSheets), selectedSheets = "all"; end
     if nargin < 4, modeOrLegacyExport = ""; end
-    if nargin < 5 || isempty(mode), mode = "apply"; end
+    if nargin < 5 || isempty(mode), mode = "preview"; end
     opts = struct();
     if isstruct(modeOrLegacyExport)
         opts = modeOrLegacyExport;
@@ -89,7 +90,7 @@ function summary = sync_bus_interfaces_from_excel(xlsxFile, slddFile, selectedSh
     end
 
     % Helps detect an older copy of this tool earlier on MATLAB's path.
-    logMessage('[TOOL] sync_bus_interfaces_from_excel v1.10.2\n');
+    logMessage('[TOOL] sync_bus_interfaces_from_excel v2.0.0\n');
     logMessage('[TOOL PATH] %s.m\n', mfilename('fullpath'));
 
     xlsxFile = existingFullPath(xlsxFile, 'Source XLSX');
@@ -209,7 +210,11 @@ function summary = sync_bus_interfaces_from_excel(xlsxFile, slddFile, selectedSh
         % Do not save a partially modified dictionary on failure.
         try
             discardChanges(archData);
-        catch
+        catch cause
+            problem = MException('InterfaceTools:RollbackFailed', ...
+                'Apply failed (%s) and unsaved edits could not be discarded. Close %s without saving.', ...
+                ME.message, slddFile);
+            throw(addCause(addCause(problem, ME), cause));
         end
         rethrow(ME);
     end
@@ -540,6 +545,15 @@ function [added, removed, newInterfaces, referencedSkipped] = applyDifferences(a
             elementObj.Dimensions = dimensionsText;
             if ~isempty(row.unit), elementObj.Type.Unit = row.unit; end
             if ~isempty(row.description), elementObj.Description = row.description; end
+            % The API accepts missing named types, then cannot read the element back.
+            try
+                local_readElement(bus, elementObj);
+            catch cause
+                problem = MException('InterfaceTools:InvalidType', ...
+                    'Cannot use DataType "%s" for %s.%s (%s). No changes were saved.', ...
+                    row.dataType, bus, row.element, row.origin);
+                throw(addCause(problem, cause));
+            end
             added = added + 1;
             logMessage('  [+] %s.%s\n', bus, row.element);
         end
