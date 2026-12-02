@@ -25,7 +25,7 @@
 | **Bus element signal naming** | `2.0.3` | CLI and GUI to name In/Out Bus Element signals, stop tracing at Signal Copy/Conversion or Specification, and show propagated Out Bus labels. | [Backend](tools/signal_naming/nameBusElementSignals.m) + optional [GUI](tools/signal_naming/nameBusElementSignalsGui.m) |
 | **Forbidden block checker** | `1.0.1` | Checks models and references against JSON rules. Active violations stop the pipeline; commented blocks and blocks feeding only Terminators produce warnings. | [checkForbiddenBlocks.m](tools/forbidden_blocks/checkForbiddenBlocks.m) + [JSON rules](tools/forbidden_blocks/forbidden_blocks.json) |
 | **Quick simulation setup** | `1.0.1` | Creates a model, loads MAT data and M-file scripts, links an SLDD, and reuses the first available workspace config set. | [quickSimEnv.m](tools/quick_sim/quickSimEnv.m) |
-| **Interface tools** | `2.1.0` | Compares Excel buses directly with SLDD Data Interfaces; lets you tick individual element/property changes to apply, and generates parameter M-files. | [Interface bundle](tools/interface_tools/) |
+| **Interface tools** | `2.2.0` | Compares Excel buses directly with SLDD Data Interfaces; lets you tick individual element/property changes to apply, and generates parameter M-files. | [Interface bundle](tools/interface_tools/) |
 | **AUTOSAR Code Mappings** | `1.3.3` | CLI/GUI to preview/apply per-model mapping rules, including SwAddrMethod, access modes, memory/calibration/NVRAM settings and defaults in one CSV. | [AUTOSAR mapping bundle](tools/autosar_mapping/) |
 
 ## Quick start
@@ -305,15 +305,16 @@ ADD/REMOVE rows show `element` in Property. ADD shows the Excel definition and
 `<missing>` in SLDD; REMOVE shows `Status=remove` and the current SLDD definition.
 Definitions include DataType and dimensions (`<empty>` when blank), plus unit
 and description when provided. Full definitions also appear in the Activity log.
-PROPERTY_DIFF rows show each changed property separately. Apply updates the checked
+PROPERTY_DIFF rows (shown as **CHANGE** in the GUI) show each changed property separately. Apply updates the checked
 DataType, dimensions, Unit, and Description fields from Excel. Blank Excel fields
 remain unspecified. Unchecked fields are preserved. If an element uses a named
 or shared type, the tool creates an element-specific ValueType for its updated
 properties, preserving the original type and other elements that use it.
 Each element addition/removal still has one checkbox.
 
-Tick the sheets to compare in the SLDD panel. In narrow windows the panels stack;
-scroll the window to reach the lower ones. The window works offline.
+Tick the sheets to compare in the SLDD panel, or search for them first. **Reload**
+rereads the workbook, finds new sheets and keeps your sheet choice. In short windows,
+scroll to reach the lower panels. Click **Activity log** to open it. The window works offline.
 The Activity log streams sheet reads,
 SLDD reads, comparison counts, element changes, parameter results, and warnings;
 it retains the full session history. **Follow latest** shows new messages at the top, so no repeated scrolling
@@ -322,7 +323,8 @@ turn it on to catch up. The status line continues updating while the view is pau
 
 An element missing from the SLDD is eligible for **ADD** only when at least one
 Excel row read for that element has the exact **`Status = Accept`**
-value. Case and spaces matter. Multiple `Status` headers for a compared bus stop
+value. Case and spaces matter. Other missing elements are listed as **NOT ADDED** with
+the reason and cannot be ticked. **Excel row** shows where each row comes from. Multiple `Status` headers for a compared bus stop
 comparison.
 
 Only Excel rows with **`Status = remove`** propose a deletion (case-insensitive,
@@ -336,12 +338,14 @@ selected buses are ignored.
 Run **Preview differences**, tick individual **Apply** checkboxes, then click
 **Apply selected**. A confirmation shows the target SLDD, the counts, and up to five
 elements to be removed. Use the action list and search box to filter the table;
-ticks on hidden rows are kept and included. **Select all shown** and **Clear all** sit above
-the differences table. Checkboxes start cleared;
+ticks on hidden rows are kept and included. **Apply selected**, **Select all shown** and
+**Clear all** sit above the differences table. Checkboxes start cleared;
 **Select all shown** selects the visible
 editable local ADD/REMOVE/PROPERTY_DIFF rows. Referenced interfaces cannot be
-selected. The table refreshes after Apply and clears the selection. Changing
-the workbook/sheets clears the preview. Operations use exactly the selected
+selected. The table refreshes after Apply and clears the selection. If only that
+refresh fails, the message says the changes were saved. Changing sheets clears the
+preview; ticks on unchanged rows return after the next Preview. Loading another
+workbook clears them. Operations use exactly the selected
 sheet names, including sheets with headers beyond column AZ. Close the window
 after the current operation finishes. If compared data changes after Preview,
 including a change to addition or removal eligibility, run Preview again before applying.
@@ -356,7 +360,8 @@ summary = sync_bus_interfaces_from_excel('new.xlsx', 'architecture.sldd', 'all',
 ```
 
 `summary.Changes` contains the complete differences table; `summary.Selectable`
-marks editable rows. `summary.Interfaces` lists matching Data Interfaces with
+marks editable rows. `summary.Sources` gives the Excel sheet and row of each change,
+and `summary.Skipped` lists elements that were not added. `summary.Interfaces` lists matching Data Interfaces with
 name, element count, and reference status. `summary.SelectedAdd/SelectedRemove`
 count selected element changes; `Added/Removed` count element changes applied.
 `SelectedUpdate/Updated` count selected/applied individual property changes.

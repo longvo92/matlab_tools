@@ -1,6 +1,6 @@
 function fig = interface_tools_gui(opts)
 %INTERFACE_TOOLS_GUI Preview/sync interfaces and generate parameter M-files.
-% Version: 2.1.0 (Interface tools bundle).
+% Version: 2.2.0 (Interface tools bundle).
 %   interface_tools_gui
 %   fig = interface_tools_gui(struct('ConfigFile', 'my_config.json'))
 %
@@ -10,7 +10,9 @@ function fig = interface_tools_gui(opts)
 % Sheets affect SLDD only; parameter generation always processes ALL sheets.
 % Preview lists every ADD/REMOVE/PROPERTY_DIFF as bus.element in a table.
 % Tick individual element/property changes, then Apply selected. Preview is required.
-% Referenced interfaces cannot be selected.
+% Referenced interfaces cannot be selected. Skipped Excel rows are listed with the reason.
+% Ticks on unchanged rows return after the next Preview; Apply clears them.
+% Reload rereads the workbook and keeps the sheet choice.
 % Preview and Apply read only the selected Excel sheets and compare their buses.
 % ADD requires the exact Status value Accept.
 % REMOVE requires Status=remove in Excel; elements absent from Excel are kept.
@@ -46,6 +48,7 @@ function fig = interface_tools_gui(opts)
     unreadableSheets = strings(1, 0);
     previewReport = [];
     chosenRows = false(0, 1);
+    rememberedTicks = strings(0, 1);
     revision = 0;
     sentLog = 0;
     busy = false;
@@ -62,7 +65,8 @@ function fig = interface_tools_gui(opts)
         'Parameters', config.ParametersFile, 'Sldd', config.SlddFile, 'SlddLevel', '', ...
         'Sheets', {{}}, 'SelectedSheets', {{}}, 'Unreadable', {{}}, ...
         'SheetCount', 'No workbook loaded', 'Detail', 'Run Preview, then tick changes to apply.', ...
-        'Level', '', 'Chosen', {{}}, 'Busy', false);
+        'Level', '', 'SourceError', '', 'Chosen', {{}}, 'CanPreview', false, 'CanGenerate', false, ...
+        'Busy', false);
 
     fig = uifigure('Name', 'Interface Tools', 'Position', [40 40 windowSize], ...
         'Color', [0.94 0.94 0.97], 'CloseRequestFcn', @(~, ~) closeGui());
@@ -101,8 +105,8 @@ function fig = interface_tools_gui(opts)
                     view.Source = char(data.path);
                     loadExcel();
                 end
-            case 'AllSheets'
-                selectSheets(view.Sheets);
+            case 'Reload'
+                loadExcel(true);
             case 'Sheet'
                 if hasText(data, 'name') && isfield(data, 'value') && ...
                         islogical(data.value) && isscalar(data.value)
@@ -150,6 +154,7 @@ function fig = interface_tools_gui(opts)
         if isempty(names), names = {}; end
         if ~iscellstr(names) && ~isstring(names) && ~ischar(names), return; end
         names = reshape(cellstr(names), 1, []);
+        rememberTicks();
         view.SelectedSheets = reshape(view.Sheets(ismember(view.Sheets, names)), 1, []);
         updateSelectionCount();
         pushState();
@@ -171,11 +176,20 @@ function fig = interface_tools_gui(opts)
         loadExcel();
     end
 
-    function loadExcel()
+    function loadExcel(reload)
         if busy, return; end
+        reload = nargin > 0 && reload;
+        previousSheets = view.Sheets;
+        deselected = setdiff(view.Sheets, view.SelectedSheets);
+        if reload
+            rememberTicks();
+        else
+            rememberedTicks = strings(0, 1);
+        end
         enableActions('off');
         restoreButtons = onCleanup(@() enableActions('on'));
         source = strtrim(view.Source);
+        view.SourceError = '';
         projectRoot = '';
         slddFile = '';
         parametersFile = '';
@@ -193,7 +207,7 @@ function fig = interface_tools_gui(opts)
         view.SheetCount = 'No sheets loaded';
         if isempty(source), return; end
         if ~isfile(source)
-            appendLog('XLSX file does not exist: ' + string(source));
+            failLoad('XLSX file does not exist: ' + string(source));
             return;
         end
 
@@ -249,13 +263,24 @@ function fig = interface_tools_gui(opts)
             end
             view.Sheets = cellstr(knownSheets);
             view.SelectedSheets = view.Sheets;
+            if reload, view.SelectedSheets = view.Sheets(~ismember(view.Sheets, deselected)); end
             updateSelectionCount();
-            appendLog(sprintf('Loaded %d interface sheet(s). Generate processes ALL sheets.', ...
-                numel(knownSheets)));
+            message = sprintf('Loaded %d interface sheet(s). Generate processes ALL sheets.', numel(knownSheets));
+            added = setdiff(view.Sheets, previousSheets);
+            if reload && ~isempty(added)
+                message = sprintf('%s New: %s.', message, strjoin(added, ', '));
+            end
+            appendLog(message);
         catch ME
-            appendLog('Error loading XLSX/project: ' + string(ME.message));
+            failLoad('Error loading XLSX/project: ' + string(ME.message));
             uialert(fig, ME.message, 'Failed to load XLSX', 'Icon', 'error');
         end
+    end
+
+    function failLoad(message)
+        view.SourceError = char(message);
+        view.Level = 'error';
+        appendLog(message);
     end
 
     function tf = isInterfaceSheet(cells)
@@ -277,14 +302,17 @@ function fig = interface_tools_gui(opts)
     end
 
     function updateSelectionCount()
-        view.SheetCount = sprintf('%d / %d model(s) selected for SLDD sync', ...
+        view.SheetCount = sprintf('%d / %d model sheet(s) selected', ...
             numel(view.SelectedSheets), numel(knownSheets));
         view.Unreadable = cellstr(unreadableSheets);
         if ~isempty(unreadableSheets)
             view.SheetCount = sprintf('%s - %d unreadable sheet(s)', view.SheetCount, numel(unreadableSheets));
         end
         resetPreview();
-        view.Detail = 'SLDD differences: selection changed. Run Preview to compare.';
+        view.Detail = 'Run Preview to compare the selected sheets.';
+        if ~isempty(rememberedTicks)
+            view.Detail = sprintf('%s %d tick(s) will return if unchanged.', view.Detail, numel(rememberedTicks));
+        end
     end
 
     % ------------------------------------------------------------
@@ -352,6 +380,8 @@ function fig = interface_tools_gui(opts)
         end
 
         finished = 'Finished successfully.';
+        saved = false;
+        appliedText = '';
         try
             local_requireOwnBackends(toolFolder);
             if doSync
@@ -366,17 +396,26 @@ function fig = interface_tools_gui(opts)
                     applyOptions.ExpectedSnapshot = previewReport.Snapshot;
                     appendLog(sprintf('Applying %d selected changes ...', sum(chosen)));
                     summary = sync_bus_interfaces_from_excel(source, slddFile, requested, applyOptions);
+                    saved = summary.Saved;
+                    rememberedTicks = strings(0, 1);
+                    chosenRows(:) = false; % Nothing left to remember after Apply.
+                    appliedText = 'Nothing was saved. ';
+                    if saved
+                        appliedText = sprintf('Saved: %d added, %d removed, %d properties changed. ', ...
+                            summary.Added, summary.Removed, summary.Updated);
+                    end
                     appendLog(sprintf('Applied: ADD=%d REMOVE=%d UPDATE=%d SAVED=%d', ...
                         summary.Added, summary.Removed, summary.Updated, summary.Saved));
                 end
+                rememberTicks();
                 resetPreview();
                 view.Detail = 'Comparing Excel buses with SLDD ...';
                 pushState();
                 drawnow;
                 previewReport = sync_bus_interfaces_from_excel(source, slddFile, requested, previewOptions);
-                chosenRows = false(height(previewReport.Changes), 1);
+                restoreTicks();
                 sendRows();
-                view.Detail = sprintf('%d ADD, %d REMOVE, %d PROPERTY_DIFF', ...
+                view.Detail = sprintf('%d to add, %d to remove, %d to change', ...
                     previewReport.ToAdd, previewReport.ToRemove, previewReport.MetadataMismatch);
                 locked = sum(~previewReport.Selectable);
                 if isempty(previewReport.Changes)
@@ -384,6 +423,11 @@ function fig = interface_tools_gui(opts)
                 elseif locked > 0
                     view.Detail = sprintf('%s - %d read-only (referenced SLDD)', view.Detail, locked);
                 end
+                skipped = height(previewReport.Skipped);
+                if skipped > 0, view.Detail = sprintf('%s - %d not added (see Status)', view.Detail, skipped); end
+                finished = sprintf('%s%d difference(s), %d can be applied.', appliedText, ...
+                    height(previewReport.Changes), sum(previewReport.Selectable));
+                if skipped > 0, finished = sprintf('%s %d not added.', finished, skipped); end
                 appendLog(sprintf('Preview: %d ADD, %d REMOVE, %d PROPERTY_DIFF; %d editable changes.', ...
                     previewReport.ToAdd, previewReport.ToRemove, previewReport.MetadataMismatch, ...
                     sum(previewReport.Selectable)));
@@ -409,6 +453,15 @@ function fig = interface_tools_gui(opts)
             if doSync
                 resetPreview();
                 view.Detail = 'Run Preview again. See activity log.';
+            end
+            if saved
+                % The SLDD is already on disk: only the table refresh failed.
+                message = sprintf('%sThe table could not be refreshed: %s', appliedText, ME.message);
+                appendLog(getReport(ME, 'extended', 'hyperlinks', 'off'));
+                appendLog(message);
+                view.Level = 'warn';
+                uialert(fig, message, 'Saved, but refresh failed', 'Icon', 'warning');
+                return;
             end
             appendLog(getReport(ME, 'extended', 'hyperlinks', 'off'));
             appendLog('ERROR: ' + string(ME.message));
@@ -442,22 +495,54 @@ function fig = interface_tools_gui(opts)
         sendRows();
     end
 
+    function tickKeys = changeKeys(report)
+        % Value columns are included: a row that changed must be ticked again.
+        tickKeys = strings(height(report.Changes), 1);
+        for k = 1:height(report.Changes)
+            tickKeys(k) = strjoin(string(table2cell(report.Changes(k, :))), char(31));
+        end
+    end
+
+    function rememberTicks()
+        % Without a preview, keep what an earlier one left behind.
+        if ~isempty(previewReport)
+            known = changeKeys(previewReport);
+            rememberedTicks = known(chosenRows);
+        end
+    end
+
+    function restoreTicks()
+        chosenRows = false(height(previewReport.Changes), 1);
+        if isempty(rememberedTicks), return; end
+        chosenRows = ismember(changeKeys(previewReport), rememberedTicks) & previewReport.Selectable;
+        appendLog(sprintf('Ticks kept: %d of %d. Changed or missing rows must be ticked again.', ...
+            sum(chosenRows), numel(rememberedTicks)));
+        rememberedTicks = strings(0, 1);
+    end
+
     function sendRows()
         revision = revision + 1;
         rows = struct('Action', {}, 'Interface', {}, 'Property', {}, ...
-            'SourceValue', {}, 'TargetValue', {}, 'Selectable', {});
+            'SourceValue', {}, 'TargetValue', {}, 'Selectable', {}, 'Source', {});
+        skipped = struct('Interface', {}, 'Reason', {}, 'Source', {});
         if ~isempty(previewReport)
             changes = previewReport.Changes;
             changes.Selectable = previewReport.Selectable;
+            changes.Source = previewReport.Sources;
             rows = table2struct(changes);
+            skipped = table2struct(previewReport.Skipped);
         end
         html.UserData.Rows = rows; % Readable mirror for tests.
+        html.UserData.Skipped = skipped;
         html.UserData.Revision = revision;
-        sendEventToHTMLSource(html, 'Rows', struct('Revision', revision, 'Items', {num2cell(rows)}));
+        sendEventToHTMLSource(html, 'Rows', struct('Revision', revision, ...
+            'Items', {num2cell(rows)}, 'Skipped', {num2cell(skipped)}));
     end
 
     function pushState()
         view.Chosen = num2cell(chosenRows);
+        view.CanGenerate = ~isempty(parametersFile) && isempty(view.SourceError);
+        view.CanPreview = view.CanGenerate && ~isempty(slddFile) && ~isempty(view.SelectedSheets);
         html.Data = view;
     end
 
@@ -503,7 +588,7 @@ end
 function message = local_applyMessage(changes, hidden, slddFile)
     removed = changes.Interface(strcmp(changes.Action, 'REMOVE'));
     lines = {sprintf('Save these changes to:\n%s\n', slddFile), ...
-        sprintf('ADD: %d   REMOVE: %d   PROPERTY_DIFF: %d', sum(strcmp(changes.Action, 'ADD')), ...
+        sprintf('Add: %d   Remove: %d   Change: %d', sum(strcmp(changes.Action, 'ADD')), ...
         numel(removed), sum(strcmp(changes.Action, 'PROPERTY_DIFF')))};
     if hidden > 0
         lines{end+1} = sprintf('%d selected change(s) are hidden by the current filter.', hidden);

@@ -1,11 +1,13 @@
 function summary = sync_bus_interfaces_from_excel(xlsxFile, slddFile, selectedSheets, modeOrLegacyExport, mode)
 %SYNC_BUS_INTERFACES_FROM_EXCEL Compare Excel with SLDD Data Interfaces directly.
-% Version: 2.1.0 (Interface tools bundle).
+% Version: 2.2.0 (Interface tools bundle).
 %
 % Requires MATLAB/Simulink R2024a+. Reads ARCHITECTURAL DATA Data Interfaces.
 % Returns summary.Changes: complete Action/Interface/Property/SourceValue/TargetValue table.
 % summary.Interfaces inventories Data Interfaces in the selected Excel buses only.
 % summary.Selectable marks editable element/property rows in summary.Changes.
+% summary.Sources lists the Excel sheet:row behind each row of summary.Changes.
+% summary.Skipped lists Excel elements absent from the SLDD that Status does not allow adding.
 % ADD/REMOVE rows include the element definition and missing/removal status.
 % Standalone backend; no exporter or intermediate workbook is needed.
 %
@@ -90,7 +92,7 @@ function summary = sync_bus_interfaces_from_excel(xlsxFile, slddFile, selectedSh
     end
 
     % Helps detect an older copy of this tool earlier on MATLAB's path.
-    logMessage('[TOOL] sync_bus_interfaces_from_excel v2.1.0\n');
+    logMessage('[TOOL] sync_bus_interfaces_from_excel v2.2.0\n');
     logMessage('[TOOL PATH] %s.m\n', mfilename('fullpath'));
 
     xlsxFile = existingFullPath(xlsxFile, 'Source XLSX');
@@ -113,6 +115,9 @@ function summary = sync_bus_interfaces_from_excel(xlsxFile, slddFile, selectedSh
     summary.Changes = cell2table(cell(0, 5), 'VariableNames', ...
         {'Action', 'Interface', 'Property', 'SourceValue', 'TargetValue'});
 
+    summary.Sources = cell(0, 1);
+    summary.Skipped = cell2table(cell(0, 3), 'VariableNames', {'Interface', 'Reason', 'Source'});
+
     logMessage('[SOURCE] %s\n', xlsxFile);
     logMessage('[SHEETS] %s\n', strjoin(targetSheets, ', '));
 
@@ -129,6 +134,13 @@ function summary = sync_bus_interfaces_from_excel(xlsxFile, slddFile, selectedSh
     [addKeys, removeKeys, metadataDiff, compared, changes] = compareInterfaces(expected, actual, scope);
     summary.Changes = cell2table(changes, 'VariableNames', summary.Changes.Properties.VariableNames);
     summary.Changes = sortrows(summary.Changes, {'Action', 'Interface', 'Property'});
+    summary.Sources = cell(height(summary.Changes), 1);
+    for i = 1:height(summary.Changes)
+        parts = split(summary.Changes.Interface{i}, '.');
+        row = expected(pairKey(parts{1}, parts{2}));
+        summary.Sources{i} = strjoin(row.sources, ', ');
+    end
+    summary.Skipped = local_skippedRows(expected, actual, scope);
     summary.Compared = compared;
     summary.ToAdd = numel(addKeys);
     summary.ToRemove = numel(removeKeys);
@@ -150,6 +162,11 @@ function summary = sync_bus_interfaces_from_excel(xlsxFile, slddFile, selectedSh
     printChanges('REMOVE', removeKeys, actual, inf, logMessage);
     for i = 1:numel(metadataDiff)
         logMessage('  [PROPERTY_DIFF] %s\n', metadataDiff{i});
+    end
+
+    for i = 1:height(summary.Skipped)
+        logMessage('  [NOT ADDED] %s (%s): %s\n', summary.Skipped.Interface{i}, ...
+            summary.Skipped.Source{i}, summary.Skipped.Reason{i});
     end
 
     propertyChanges = summary.Changes(strcmp(summary.Changes.Action, 'PROPERTY_DIFF'), :);
@@ -261,15 +278,17 @@ function [records, selectedBuses] = readSourceWorkbook(file, sheets, selectedShe
             continue; % Ignore notes/metadata sheets in all-sheet mode.
         end
         ambiguousStatus = numel(cols.status) > 1;
-        accepted = false(size(raw, 1), 1);
-        if isscalar(cols.status)
-            % Preserve Status whitespace and align to the rows returned by readcell.
-            statusOptions = spreadsheetImportOptions('Sheet', sheet, 'NumVariables', size(raw, 2));
-            statusOptions.SelectedVariableNames = statusOptions.VariableNames(cols.status);
-            statusOptions = setvaropts(statusOptions, cols.status, 'WhitespaceRule', 'preserve');
-            statusTable = readtable(file, statusOptions);
-            accepted = strcmp(statusTable{end-size(raw, 1)+1:end, 1}, 'Accept');
-        end
+        % Preserve Status whitespace. readcell drops leading blank rows but this
+        % read keeps them, so the size difference gives the worksheet row numbers.
+        column = cols.bus;
+        if isscalar(cols.status), column = cols.status; end
+        statusOptions = spreadsheetImportOptions('Sheet', sheet, 'NumVariables', size(raw, 2));
+        statusOptions.SelectedVariableNames = statusOptions.VariableNames(column);
+        statusOptions = setvaropts(statusOptions, column, 'WhitespaceRule', 'preserve');
+        statusTable = readtable(file, statusOptions);
+        rowOffset = height(statusTable) - size(raw, 1);
+        exactStatus = repmat({''}, size(raw, 1), 1);
+        if isscalar(cols.status), exactStatus = statusTable{rowOffset+1:end, 1}; end
         previousBus = '';
         for r = headerRow+1:size(raw, 1)
             bus = getText(raw, r, cols.bus);
@@ -285,10 +304,12 @@ function [records, selectedBuses] = readSourceWorkbook(file, sheets, selectedShe
                 'dimensions', getText(raw, r, cols.dimensions), ...
                 'unit', getText(raw, r, cols.unit), ...
                 'description', getText(raw, r, cols.description), ...
-                'addRequested', accepted(r) && strcmp(statusText, 'Accept'), ...
+                'addRequested', strcmp(exactStatus{r}, 'Accept') && strcmp(statusText, 'Accept'), ...
                 'removeRequested', strcmpi(statusText, 'remove'), ...
                 'ambiguousStatus', ambiguousStatus, ...
-                'origin', sprintf('%s:%d', sheet, r));
+                'status', exactStatus{r}, ...
+                'origin', sprintf('%s:%d', sheet, r + rowOffset));
+            rec.sources = {rec.origin};
             records{end+1} = rec; %#ok<AGROW>
             if selected, selectedBuses(bus) = true; end
         end
@@ -324,7 +345,9 @@ function expected = local_mergeSourceRows(records, scope)
                     'DataType or Dimensions differ.'], ...
                     bus, elem, other.origin, rec.origin);
             end
+            other.sources{end+1} = rec.origin;
             if ~rec.removeRequested
+                if isempty(strtrim(other.status)), other.status = rec.status; end
                 other.addRequested = other.addRequested || rec.addRequested;
                 for field = {'unit', 'description'}
                     f = field{1};
@@ -334,12 +357,31 @@ function expected = local_mergeSourceRows(records, scope)
                     end
                     if isempty(other.(f)), other.(f) = rec.(f); end
                 end
-                expected(k) = other;
             end
+            expected(k) = other;
         else
             expected(k) = rec;
         end
     end
+end
+
+function skipped = local_skippedRows(expected, actual, scope)
+% Missing elements stay out of the SLDD unless Status authorizes them: say why.
+    rows = cell(0, 3);
+    names = sort(keys(expected));
+    for i = 1:numel(names)
+        row = expected(names{i});
+        if ~isKey(scope, row.bus) || isKey(actual, names{i}) || row.addRequested || row.removeRequested
+            continue;
+        end
+        if isempty(strtrim(row.status))
+            reason = 'Not added: Status is blank (needs Accept)';
+        else
+            reason = sprintf('Not added: Status is "%s" (needs exactly Accept)', row.status);
+        end
+        rows(end+1, :) = {[row.bus '.' row.element], reason, strjoin(row.sources, ', ')}; %#ok<AGROW>
+    end
+    skipped = cell2table(rows, 'VariableNames', {'Interface', 'Reason', 'Source'});
 end
 
 function [actual, inventory, scope] = local_readDataInterfaces(archData, scope, logMessage)
