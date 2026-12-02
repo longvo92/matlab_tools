@@ -17,6 +17,7 @@ function testInterfaceTools(scope)
     mkdir('arch');
     if strcmp(scope, 'review')
         local_testReviewedRegressions(sandbox);
+        local_testSafetyRegressions(sandbox);
         return;
     end
     dictionary = fullfile(sandbox, 'arch', 'test.sldd');
@@ -77,7 +78,7 @@ function testInterfaceTools(scope)
     assert(~any(strcmp(summary.Changes.Interface, 'BusA.Shared')));
     assert(~any(startsWith(summary.Changes.Interface, 'BusB.')));
 
-    fig = interface_tools_gui(struct('ConfigFile', configFile));
+    fig = interface_tools_gui(struct('ConfigFile', configFile, 'ConfirmFcn', @(varargin) true));
     figCleanup = onCleanup(@() delete(fig));
     sheets = findall(fig, 'Tag', 'SyncSheets');
     assert(numel(sheets.Items) == 2);
@@ -220,7 +221,7 @@ function testInterfaceTools(scope)
     config.SourceXlsx = fullfile(sandbox, 'source.xlsx');
     config.ParametersFile = fullfile(sandbox, 'arch', 'absolute.m');
     local_write(configFile, jsonencode(config));
-    fig = interface_tools_gui(struct('ConfigFile', configFile));
+    fig = interface_tools_gui(struct('ConfigFile', configFile, 'ConfirmFcn', @(varargin) true));
     figCleanup = onCleanup(@() delete(fig));
     button = findall(fig, 'Tag', 'GenerateParameters');
     button.ButtonPushedFcn(button, []);
@@ -234,7 +235,7 @@ function testInterfaceTools(scope)
     local_write(configFile, jsonencode(config));
     rejected = false;
     try
-        interface_tools_gui(struct('ConfigFile', configFile));
+        interface_tools_gui(struct('ConfigFile', configFile, 'ConfirmFcn', @(varargin) true));
     catch ME
         rejected = strcmp(ME.identifier, 'InterfaceTools:Config');
     end
@@ -245,6 +246,7 @@ function testInterfaceTools(scope)
     local_testComparisonScope(sandbox);
     local_testPropertyUpdates(sandbox);
     local_testReviewedRegressions(sandbox);
+    local_testSafetyRegressions(sandbox);
     fprintf('PASS: CLI preview/apply, complete GUI preview, all-sheet parameters, config paths/validation.\n');
     fprintf('Synthetic fixtures and GUI screenshot: %s\n', sandbox);
 end
@@ -547,7 +549,7 @@ function local_testComparisonScope(sandbox)
     config.ParametersFile = fullfile(sandbox, 'scope-parameters.m');
     configFile = fullfile(sandbox, 'scope-config.json');
     local_write(configFile, jsonencode(config));
-    fig = interface_tools_gui(struct('ConfigFile', configFile));
+    fig = interface_tools_gui(struct('ConfigFile', configFile, 'ConfirmFcn', @(varargin) true));
     figCleanup = onCleanup(@() delete(fig));
     sheets = findall(fig, 'Tag', 'SyncSheets');
     sheets.Value = {'Selected'};
@@ -690,7 +692,7 @@ function local_testPropertyUpdates(sandbox)
     config.ParametersFile = fullfile(sandbox, 'property-parameters.m');
     configFile = fullfile(sandbox, 'property-config.json');
     local_write(configFile, jsonencode(config));
-    fig = interface_tools_gui(struct('ConfigFile', configFile));
+    fig = interface_tools_gui(struct('ConfigFile', configFile, 'ConfirmFcn', @(varargin) true));
     figCleanup = onCleanup(@() delete(fig));
     button = findall(fig, 'Tag', 'PreviewSldd');
     button.ButtonPushedFcn(button, []);
@@ -808,7 +810,7 @@ function local_testReviewedRegressions(sandbox)
     config.ParametersFile = fullfile(sandbox, 'reviewGuiParameters.m');
     configFile = fullfile(sandbox, 'review-config.json');
     local_write(configFile, jsonencode(config));
-    fig = interface_tools_gui(struct('ConfigFile', configFile));
+    fig = interface_tools_gui(struct('ConfigFile', configFile, 'ConfirmFcn', @(varargin) true));
     figCleanup = onCleanup(@() delete(fig));
     sheets = findall(fig, 'Tag', 'SyncSheets');
     assert(strcmp(fig.Name, 'Interface Tools'));
@@ -857,6 +859,165 @@ function local_testReviewedRegressions(sandbox)
     assert(~isvalid(fig), 'Idle GUI must close normally.');
     clear figCleanup;
     fprintf('PASS: numeric/description generation, output preservation, wide sheets, GUI scope/busy close.\n');
+end
+
+function local_testSafetyRegressions(sandbox)
+    header = {'Status', 'Parameter', 'Value', 'DataType', 'Element'};
+    folder = fullfile(sandbox, 'safety');
+    mkdir(folder);
+    source = fullfile(folder, 'values.xlsx');
+    output = fullfile(folder, 'safetyParameters.m');
+    values = {'sComma', '1,5'; 'sLeadingZero', '0,125'; 'sComplex', '1+2i'; 'Simulink', '3'; ...
+        'sprintf', '4'; 'sGrouped', '1,234,567.5'; 'sExponent', '-2.5e-3'; 'sNumeric', 1e20; 'sDot', '.5'};
+    rows = [repmat({'Accept'}, size(values, 1), 1), values, ...
+        repmat({'double', 'text'}, size(values, 1), 1)];
+    writecell([header; rows], source, 'Sheet', 'Evil');
+    result = generate_simulink_parameters(source, output);
+    assert(result.Exported == 4 && result.Warnings == 5);
+    run(output);
+    assert(sGrouped.Value == 1234567.5 && sExponent.Value == -2.5e-3);
+    assert(sNumeric.Value == 1e20 && sDot.Value == 0.5);
+    text = fileread(output);
+    assert(~contains(text, folder) && ~contains(text, 'Generated at'));
+    generate_simulink_parameters(source, output);
+    assert(strcmp(text, fileread(output)), 'Equal input must give equal output.');
+
+    % Text from a crafted sheet name must never become code.
+    package = fullfile(folder, 'package');
+    unzip(source, package);
+    part = fullfile(package, 'xl', 'workbook.xml');
+    local_write(part, strrep(fileread(part), 'name="Evil"', 'name="Evil&#10;error(1);%"'));
+    items = dir(package);
+    items = {items(~ismember({items.name}, {'.', '..'})).name};
+    zip(fullfile(folder, 'crafted.zip'), items, package);
+    crafted = fullfile(folder, 'crafted.xlsx');
+    movefile(fullfile(folder, 'crafted.zip'), crafted);
+    names = sheetnames(crafted);
+    assert(contains(names(1), newline), 'Fixture must contain a line break.');
+    generate_simulink_parameters(crafted, output);
+    assert(isempty(regexp(fileread(output), '^error\(1\)', 'once', 'lineanchors')));
+
+    % A parameter sheet with a misspelled header must be reported.
+    broken = fullfile(folder, 'broken.xlsx');
+    writecell([header; {'Accept', 'sGood', 1, 'double', 'e'}], broken, 'Sheet', 'Good');
+    writecell({'Status', 'Parameter', 'Value', 'DataTyp', 'Element'}, broken, 'Sheet', 'Broken');
+    writecell({'Notes'}, broken, 'Sheet', 'Notes');
+    result = generate_simulink_parameters(broken, output);
+    assert(result.Exported == 1 && result.Warnings == 1);
+
+    % A wrong workbook must not replace a good output.
+    before = local_bytes(output);
+    wrong = fullfile(folder, 'wrong.xlsx');
+    writecell({'x', 'y'}, wrong);
+    local_expectError(@() generate_simulink_parameters(wrong, output), 'InterfaceTools:NoParameters');
+    local_expectError(@() generate_simulink_parameters(source, fullfile(folder, 'p.txt')), ...
+        'InterfaceTools:ParameterOutput');
+    assert(isequal(before, local_bytes(output)));
+
+    % Omitted or misspelled modes must not edit the dictionary.
+    dictionary = fullfile(folder, 'safety.sldd');
+    dd = Simulink.dictionary.archdata.create(dictionary);
+    bus = addDataInterface(dd, 'SafeBus');
+    addElement(bus, 'Old');
+    addElement(bus, 'Keep');
+    save(dd);
+    close(dd);
+    before = local_bytes(dictionary);
+    workbook = fullfile(folder, 'sync.xlsx');
+    busHeader = {'Bus', 'Element', 'DataType', 'Status'};
+    writecell([busHeader; {'SafeBus', 'Old', '', 'remove'; 'SafeBus', 'New', 'single', 'Accept'}], workbook);
+    modes = {{}, {'all'}, {'all', 'previw'}, {'all', 'export.xlsx'}};
+    for k = 1:numel(modes)
+        summary = sync_bus_interfaces_from_excel(workbook, dictionary, modes{k}{:});
+        assert(~summary.Saved && summary.ToRemove == 1 && summary.ToAdd == 1);
+    end
+    assert(isequal(before, local_bytes(dictionary)));
+
+    % A missing named type must roll back instead of saving an unreadable element.
+    bad = fullfile(folder, 'bad.xlsx');
+    writecell([busHeader; {'SafeBus', 'Bad', 'Bus: Missing', 'Accept'; ...
+        'SafeBus', 'AGood', 'double', 'Accept'; 'SafeBus', 'Old', '', 'remove'}], bad);
+    local_expectError(@() sync_bus_interfaces_from_excel(bad, dictionary, 'all', 'apply'), ...
+        'InterfaceTools:InvalidType');
+    summary = sync_bus_interfaces_from_excel(workbook, dictionary, 'all', 'preview');
+    assert(height(summary.Changes) == 2 && isequal(before, local_bytes(dictionary)));
+
+    % A type may refer to a bus created later in the same Apply.
+    later = fullfile(folder, 'later.sldd');
+    dd = Simulink.dictionary.archdata.create(later);
+    save(dd);
+    close(dd);
+    forward = fullfile(folder, 'forward.xlsx');
+    writecell([busHeader; {'ABus', 'X', 'Bus: ZBus', 'Accept'; 'ZBus', 'Y', 'double', 'Accept'}], forward);
+    summary = sync_bus_interfaces_from_excel(forward, later, 'all', 'apply');
+    assert(summary.Saved && summary.Added == 2);
+    summary = sync_bus_interfaces_from_excel(forward, later, 'all', 'preview');
+    assert(isempty(summary.Changes));
+
+    % GUI: filters keep ticks, and a declined confirmation edits nothing.
+    config = struct('SourceXlsx', workbook, 'ProjectRoot', folder, 'ProjectFolderName', 'project', ...
+        'ArchitectureFolder', 'arch', 'SlddFile', dictionary, 'ParametersFile', output);
+    configFile = fullfile(folder, 'config.json');
+    local_write(configFile, jsonencode(config));
+    dialog = containers.Map({'accept', 'message'}, {false, ''});
+    fig = interface_tools_gui(struct('ConfigFile', configFile, 'ConfirmFcn', @(message, ~) local_answer(dialog, message)));
+    figCleanup = onCleanup(@() delete(fig));
+    find = @(tag) findall(fig, 'Tag', tag);
+    press = @(tag) feval(get(find(tag), 'ButtonPushedFcn'), find(tag), []);
+    details = find('InterfaceDifferences');
+    press('PreviewSldd');
+    filter = find('ActionFilter');
+    filter.Value = 'REMOVE';
+    filter.ValueChangedFcn(filter, []);
+    assert(isequal(details.Data(:, 3), {'SafeBus.Old'}));
+    press('SelectChanges');
+    filter.Value = 'All changes';
+    filter.ValueChangedFcn(filter, []);
+    search = find('SearchChanges');
+    search.ValueChangingFcn(search, struct('Value', 'SINGLE'));
+    assert(size(details.Data, 1) == 1, 'Search must update while typing.');
+    search.Value = 'SINGLE';
+    search.ValueChangedFcn(search, []);
+    assert(isequal(details.Data(:, 3), {'SafeBus.New'}) && ~details.Data{1, 1});
+    apply = find('SyncSldd');
+    assert(contains(apply.Text, '(1)'), 'A hidden tick must stay selected.');
+    press('SyncSldd');
+    assert(contains(dialog('message'), 'SafeBus.Old') && contains(dialog('message'), 'hidden'));
+    assert(isequal(before, local_bytes(dictionary)), 'A declined Apply changed the dictionary.');
+    press('ClearChanges');
+    details.CellEditCallback(details, struct('Indices', [1 1], 'NewData', true));
+    search.Value = 'no such row';
+    search.ValueChangedFcn(search, []);
+    assert(isempty(details.Data) && contains(apply.Text, '(1)'));
+    search.Value = '';
+    search.ValueChangedFcn(search, []);
+    ticked = cell2mat(details.Data(:, 1));
+    assert(isequal(details.Data(ticked, 3), {'SafeBus.New'}), 'A filtered edit must tick its own row.');
+    fig.Position(3:4) = [1180 920];
+    drawnow;
+    pause(0.5);
+    exportapp(fig, fullfile(sandbox, 'gui-filter.png'));
+    dialog('accept') = true;
+    press('SyncSldd');
+    dd = Simulink.dictionary.archdata.open(dictionary);
+    assert(isequal({getInterface(dd, 'SafeBus').Elements.Name}, {'Old', 'Keep', 'New'}));
+    close(dd);
+
+    % A copy of the backend in the current folder must not run.
+    local_write(fullfile(pwd, 'sync_bus_interfaces_from_excel.m'), 'error(''Shadow copy must not run.'');');
+    shadowCleanup = onCleanup(@() delete(fullfile(sandbox, 'sync_bus_interfaces_from_excel.m')));
+    rehash;
+    press('PreviewSldd');
+    activity = find('ActivityLog');
+    assert(contains(strjoin(activity.Value, newline), 'Another copy of sync_bus_interfaces_from_excel'));
+    clear shadowCleanup figCleanup;
+    rehash;
+    fprintf('PASS: unsafe workbook text, values, modes, types, confirmation, filters, shadowed backend.\n');
+end
+
+function accepted = local_answer(dialog, message)
+    dialog('message') = message; %#ok<NASGU> containers.Map is a handle.
+    accepted = dialog('accept');
 end
 
 function local_failParameterRead(message)

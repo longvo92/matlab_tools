@@ -25,7 +25,7 @@
 | **Bus element signal naming** | `2.0.3` | CLI and GUI to name In/Out Bus Element signals, stop tracing at Signal Copy/Conversion or Specification, and show propagated Out Bus labels. | [Backend](tools/signal_naming/nameBusElementSignals.m) + optional [GUI](tools/signal_naming/nameBusElementSignalsGui.m) |
 | **Forbidden block checker** | `1.0.1` | Checks models and references against JSON rules. Active violations stop the pipeline; commented blocks and blocks feeding only Terminators produce warnings. | [checkForbiddenBlocks.m](tools/forbidden_blocks/checkForbiddenBlocks.m) + [JSON rules](tools/forbidden_blocks/forbidden_blocks.json) |
 | **Quick simulation setup** | `1.0.1` | Creates a model, loads MAT data and M-file scripts, links an SLDD, and reuses the first available workspace config set. | [quickSimEnv.m](tools/quick_sim/quickSimEnv.m) |
-| **Interface tools** | `1.10.2` | Compares Excel buses directly with SLDD Data Interfaces; lets you tick individual element/property changes to apply, and generates parameter M-files. | [Interface bundle](tools/interface_tools/) |
+| **Interface tools** | `2.0.0` | Compares Excel buses directly with SLDD Data Interfaces; lets you tick individual element/property changes to apply, and generates parameter M-files. | [Interface bundle](tools/interface_tools/) |
 | **AUTOSAR Code Mappings** | `1.3.3` | CLI/GUI to preview/apply per-model mapping rules, including SwAddrMethod, access modes, memory/calibration/NVRAM settings and defaults in one CSV. | [AUTOSAR mapping bundle](tools/autosar_mapping/) |
 
 ## Quick start
@@ -275,7 +275,7 @@ paths are accepted.
 Leave `SourceXlsx` empty to choose a workbook in the GUI. Leave `ProjectRoot` empty
 to discover it from the workbook, tool folder, or current folder using
 `ProjectFolderName` and `ArchitectureFolder`. If the preferred SLDD is absent,
-the GUI accepts a single project-local SLDD.
+the GUI accepts a single project-local SLDD and marks it **AUTO-DETECTED**.
 
 ```matlab
 % Optional: keep machine-specific paths outside the repository
@@ -284,10 +284,12 @@ interface_tools_gui(struct('ConfigFile', 'C:/local/interface_tools_config.json')
 
 | Panel | Behavior |
 | --- | --- |
-| **Parameter M-file** | Exports only rows with the exact `Status` value `Accept` across **all parameter sheets**. Case and spaces matter. Confirms before overwriting and preserves the previous file if generation fails. |
-| **SLDD interfaces** | Preview and Apply read only the selected model sheets. Preview lists `ADD`, `REMOVE`, and `PROPERTY_DIFF` as `bus.element`. Tick local additions/removals and individual property changes, then click **Apply selected**. Referenced interfaces remain read-only. |
+| **Parameter M-file** | Exports only rows with the exact `Status` value `Accept` across **all parameter sheets**. Case and spaces matter. Confirms before overwriting and preserves the previous file if generation fails or nothing can be exported. |
+| **SLDD interfaces** | Preview and Apply read only the selected model sheets. Preview lists `ADD`, `REMOVE`, and `PROPERTY_DIFF` as `bus.element`. Tick local additions/removals and individual property changes, then click **Apply selected** and confirm. Referenced interfaces remain read-only. |
 
-Generated parameters normalize numeric text such as `1,000` to `1000` and retain
+Generated parameters normalize numeric text such as `1,000` to `1000`. Decimal
+commas (`1,5`) and complex values are skipped with a warning, so use a decimal
+point. `1,234` always means 1234. Generated files retain
 line breaks in descriptions. Generation uses a temporary file before replacing
 the output. A parameter sheet with multiple `Status` headers stops generation.
 
@@ -332,9 +334,11 @@ or specify conflicting Unit/Description values for it. Conflicts outside the
 selected buses are ignored.
 
 Run **Preview differences**, tick individual **Apply** checkboxes, then click
-**Apply selected**. **Select all changes** and **Clear changes** sit at the left
+**Apply selected**. A confirmation shows the target SLDD, the counts, and up to five
+elements to be removed. Use the action list and search box to filter the table;
+ticks on hidden rows are kept and included. **Select all shown** and **Clear all** sit at the left
 above the differences table, including in narrow windows. Checkboxes start cleared;
-**Select all changes** selects
+**Select all shown** selects the visible
 editable local ADD/REMOVE/PROPERTY_DIFF rows. Referenced interfaces cannot be
 selected. The table refreshes after Apply and clears the selection. Changing
 the workbook/sheets clears the preview. Operations use exactly the selected
@@ -358,8 +362,8 @@ count selected element changes; `Added/Removed` count element changes applied.
 `SelectedUpdate/Updated` count selected/applied individual property changes.
 For PROPERTY_DIFF selections, the table must include `Action`, `Interface`, and
 `Property`; multiple fields on one element can be selected independently.
-An empty `SelectedChanges` table applies nothing. CLI calls without this option
-retain apply-all behavior; `opts.Mode` defaults to preview. Both backends accept
+An empty `SelectedChanges` table applies nothing. An explicit apply call without this option
+applies all editable changes. Every call form defaults to preview. Both backends accept
 an optional `opts.LogFcn = @(message) ...` progress callback (fourth argument;
 parameter generation keeps its sheet selection as the third argument).
 By default, the sync CLI reads all workbook sheets to validate rows for buses

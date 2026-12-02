@@ -67,6 +67,21 @@
 
 - Read only the selected model sheets for GUI interface Preview and Apply.
 
+### 2.0.0 - 2026-12-02
+
+- **Breaking:** sync calls without an explicit mode now preview. Pass `"apply"`
+  (or `opts.Mode = 'apply'`) to edit the SLDD. A misspelled mode no longer edits it.
+- **Breaking:** generation fails with `InterfaceTools:NoParameters` and keeps the
+  old file when nothing can be exported. The output must be a `.m` file.
+- **Breaking:** skip decimal commas (`1,5`), complex values, and the names
+  `Simulink` and `sprintf`. Replace decimal commas with points in Excel.
+- Generated files no longer contain the source folder or a timestamp.
+- Prevent line breaks in sheet names from becoming code in the generated file.
+- Roll back additions whose named type is missing; report a failed rollback.
+- GUI: confirm Apply, filter and search changes, color actions, flag auto-detected
+  SLDDs and unreadable sheets, report skipped values, and refuse shadowed backends.
+- `generate_simulink_parameters` returns optional export and warning counts.
+
 ### 1.10.2 - 2026-10-26
 
 - Generate correct numeric values and preserve multiline descriptions; keep the
