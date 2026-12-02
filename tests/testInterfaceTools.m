@@ -80,78 +80,60 @@ function testInterfaceTools(scope)
 
     fig = interface_tools_gui(struct('ConfigFile', configFile, 'ConfirmFcn', @(varargin) true));
     figCleanup = onCleanup(@() delete(fig));
-    sheets = findall(fig, 'Tag', 'SyncSheets');
-    assert(numel(sheets.Items) == 2);
-    sheets.Value = {'ModelA'};
-    sheets.ValueChangedFcn(sheets, []);
-    button = findall(fig, 'Tag', 'PreviewSldd');
-    button.ButtonPushedFcn(button, []);
-    details = findall(fig, 'Tag', 'InterfaceDifferences');
-    assert(size(details.Data, 1) == 61);
-    assert(isequal(details.Data(:, 2:end), table2cell(summary.Changes)));
+    assert(numel(findall(fig, 'Tag', 'InterfaceView').Data.Sheets) == 2);
+    local_send(fig, 'Sheets', struct('names', {{'ModelA'}}));
+    local_send(fig, 'Preview', '');
+    assert(size(local_rows(fig), 1) == 61);
+    shown = local_rows(fig);
+    assert(isequal(shown(:, 2:end), table2cell(summary.Changes)));
     drawnow;
-    assert(isequal(sheets.Layout.Column, [1 2]) && sheets.Position(3) > 500 && sheets.Position(4) > 130);
-    selectChanges = findall(fig, 'Tag', 'SelectChanges');
-    clearChanges = findall(fig, 'Tag', 'ClearChanges');
-    assert(isscalar(selectChanges) && isscalar(clearChanges));
-    assert(strcmp(selectChanges.Visible, 'on') && strcmp(clearChanges.Visible, 'on'));
-    assert(selectChanges.Layout.Row == 1 && selectChanges.Layout.Column == 1);
-    assert(clearChanges.Layout.Row == 1 && clearChanges.Layout.Column == 2);
-    assert(strcmp(fig.AutoResizeChildren, 'off'));
+    html = findall(fig, 'Tag', 'InterfaceView');
+    assert(isscalar(html) && isfile(html.HTMLSource));
     originalPosition = fig.Position;
-    fig.Position = [40 40 1180 668];
+    fig.Position = [40 40 720 668];
     drawnow;
-    assert(details.Position(4) >= 220, 'Short windows must retain a usable differences table.');
-    assert(strcmp(details.Parent.Scrollable, 'on'));
-    fig.Position(3) = 720;
-    drawnow; pause(0.2);
-    assert(selectChanges.Position(3) >= 145 && clearChanges.Position(3) >= 120);
-    assert(selectChanges.Position(1) < clearChanges.Position(1));
-    assert(sum(clearChanges.Position([1 3])) <= clearChanges.Parent.Position(3) + 1);
-    assert(selectChanges.Parent.Position(4) >= 32);
-    exportapp(fig, fullfile(sandbox, 'gui-change-buttons-narrow.png'));
-    fig.Position(3) = 1180;
-    drawnow;
-    scroll(details.Parent, 'bottom');
-    drawnow;
-    pause(0.2);
-    exportapp(fig, fullfile(sandbox, 'gui-short-window.png'));
-    scroll(details.Parent, 'top');
+    pause(1);
+    exportapp(fig, fullfile(sandbox, 'gui-narrow.png'));
     fig.Position = originalPosition;
     drawnow;
-    activity = findall(fig, 'Tag', 'ActivityLog');
-    follow = findall(fig, 'Tag', 'FollowLog');
-    assert(follow.Value && numel(activity.Value) > 60);
-    logText = strjoin(activity.Value, newline);
+    assert(numel(html.UserData.Log) > 60);
+    logText = local_log(fig);
     assert(contains(logText, '[READ XLSX]') && contains(logText, '[READ SLDD]'));
     assert(contains(logText, '[COMPARE]') && contains(logText, '[ADD] BusA.New35'));
     assert(contains(logText, '[REMOVE] BusA.Old') && contains(logText, '[PROPERTY_DIFF]'));
-    assert(any(strcmp(details.Data(:, 3), 'BusA.New35')));
+    shown = local_rows(fig);
+    assert(any(strcmp(shown(:, 3), 'BusA.New35')));
     assert(isequal(before, local_bytes(dictionary)));
-    applyButton = findall(fig, 'Tag', 'SyncSldd');
-    assert(strcmp(applyButton.Enable, 'off') && ~any(cell2mat(details.Data(:, 1))));
-    selectChanges = findall(fig, 'Tag', 'SelectChanges');
-    selectChanges.ButtonPushedFcn(selectChanges, []);
-    assert(sum(cell2mat(details.Data(:, 1))) == 61);
-    clearChanges = findall(fig, 'Tag', 'ClearChanges');
-    clearChanges.ButtonPushedFcn(clearChanges, []);
-    assert(strcmp(applyButton.Enable, 'off'));
-    propertyRow = find(strcmp(details.Data(:, 2), 'PROPERTY_DIFF'), 1);
-    details.CellEditCallback(details, struct('Indices', [propertyRow 1], 'NewData', true));
-    assert(details.Data{propertyRow, 1});
-    addRow = find(strcmp(details.Data(:, 3), 'BusA.New01'), 1);
-    removeRow = find(strcmp(details.Data(:, 3), 'BusA.Old'), 1);
-    assert(strcmp(details.Data{addRow, 4}, 'element') && contains(details.Data{addRow, 5}, 'DataType=double'));
-    assert(strcmp(details.Data{addRow, 6}, '<missing>'));
-    assert(strcmp(details.Data{removeRow, 5}, 'Status=remove') && contains(details.Data{removeRow, 6}, 'Dim=1'));
-    details.CellEditCallback(details, struct('Indices', [addRow 1], 'NewData', true));
-    details.CellEditCallback(details, struct('Indices', [removeRow 1], 'NewData', true));
-    assert(strcmp(applyButton.Enable, 'on') && contains(applyButton.Text, '(3)'));
-    drawnow; pause(0.2); % Let the web UI paint before capturing the controls.
+    shown = local_rows(fig);
+    assert(local_ticked(fig) == 0 && ~any(cell2mat(shown(:, 1))));
+    local_tick(fig, 1:size(local_rows(fig), 1), true);
+    shown = local_rows(fig);
+    assert(sum(cell2mat(shown(:, 1))) == 61);
+    local_tick(fig, 1:size(local_rows(fig), 1), false);
+    assert(local_ticked(fig) == 0);
+    shown = local_rows(fig);
+    propertyRow = find(strcmp(shown(:, 2), 'PROPERTY_DIFF'), 1);
+    local_tick(fig, propertyRow, true);
+    shown = local_rows(fig);
+    assert(shown{propertyRow, 1});
+    shown = local_rows(fig);
+    addRow = find(strcmp(shown(:, 3), 'BusA.New01'), 1);
+    shown = local_rows(fig);
+    removeRow = find(strcmp(shown(:, 3), 'BusA.Old'), 1);
+    shown = local_rows(fig);
+    assert(strcmp(shown{addRow, 4}, 'element') && contains(shown{addRow, 5}, 'DataType=double'));
+    shown = local_rows(fig);
+    assert(strcmp(shown{addRow, 6}, '<missing>'));
+    shown = local_rows(fig);
+    assert(strcmp(shown{removeRow, 5}, 'Status=remove') && contains(shown{removeRow, 6}, 'Dim=1'));
+    local_tick(fig, addRow, true);
+    local_tick(fig, removeRow, true);
+    assert(local_ticked(fig) > 0 && local_ticked(fig) == 3);
+    drawnow; pause(1); % Let the web UI paint before capturing the controls.
     exportapp(fig, fullfile(sandbox, 'gui-selected.png'));
-    applyButton.ButtonPushedFcn(applyButton, []);
-    assert(size(details.Data, 1) == 58 && strcmp(applyButton.Enable, 'off'));
-    logText = strjoin(activity.Value, newline);
+    local_apply(fig);
+    assert(size(local_rows(fig), 1) == 58 && local_ticked(fig) == 0);
+    logText = local_log(fig);
     assert(contains(logText, '[+] BusA.New01') && contains(logText, '[-] BusA.Old'));
     assert(contains(logText, '[SAVED]') && contains(logText, 'Applied: ADD=1 REMOVE=1 UPDATE=1 SAVED=1'));
     assert(contains(logText, '[~] BusA.Keep01 [dataType]'));
@@ -162,34 +144,23 @@ function testInterfaceTools(scope)
     assert(strcmp(getElement(bus, 'Keep01').Type.DataType, 'double'));
     assert(strcmp(getElement(bus, 'Keep02').Type.DataType, 'uint8'));
     close(dd);
-    sheets.Value = {'ModelB'};
-    sheets.ValueChangedFcn(sheets, []);
-    assert(isempty(details.Data) && strcmp(applyButton.Enable, 'off'));
-    assert(isempty(findall(fig, 'Text', 'Sync + Generate ALL sheets')));
+    local_send(fig, 'Sheets', struct('names', {{'ModelB'}}));
+    assert(isempty(local_rows(fig)) && local_ticked(fig) == 0);
     writecell({'Notes only: no parameter headers'}, 'source.xlsx', 'Sheet', 'Notes');
-    follow.Value = false;
-    follow.ValueChangedFcn(follow, []);
-    pausedLog = activity.Value;
-    button = findall(fig, 'Tag', 'GenerateParameters');
-    button.ButtonPushedFcn(button, []);
-    assert(isequal(pausedLog, activity.Value), 'Paused log view moved while backend ran.');
-    follow.Value = true;
-    follow.ValueChangedFcn(follow, []);
-    logText = strjoin(activity.Value, newline);
+    local_send(fig, 'Generate', '');
+    logText = local_log(fig);
     assert(contains(logText, '[WARNING]') && contains(logText, 'required headers not found'));
     assert(contains(logText, '[READ PARAMETERS]') && contains(logText, 'exported 25 parameter(s)'));
     assert(contains(logText, '27 parameter(s) written') && contains(logText, '[ADD] BusA.New35'));
-    assert(contains(activity.Value{1}, 'Finished successfully.'));
+    assert(contains(html.UserData.Log{end}, 'Finished successfully.'));
     output = fileread(fullfile(sandbox, 'arch', 'parameters.m'));
     assert(contains(output, 'pShared = Simulink.Parameter;'));
     assert(contains(output, 'pSafe = Simulink.Parameter;'));
-    assert(strcmp(button.Enable, 'on') && strcmp(sheets.Enable, 'on'));
-    drawnow; pause(0.2);
+    assert(~html.Data.Busy);
+    drawnow; pause(1);
     exportapp(fig, fullfile(sandbox, 'gui-preview.png'));
-    sourceField = findall(fig, 'Tag', 'SourceXlsx');
-    sourceField.Value = '';
-    sourceField.ValueChangedFcn(sourceField, []);
-    assert(isempty(details.Data) && isempty(sheets.Items));
+    local_send(fig, 'Load', struct('path', ''));
+    assert(isempty(local_rows(fig)) && isempty(html.Data.Sheets));
     clear figCleanup;
 
     summary = sync_bus_interfaces_from_excel('source.xlsx', dictionary, 'ModelA', 'export.xlsx', 'apply');
@@ -223,13 +194,10 @@ function testInterfaceTools(scope)
     local_write(configFile, jsonencode(config));
     fig = interface_tools_gui(struct('ConfigFile', configFile, 'ConfirmFcn', @(varargin) true));
     figCleanup = onCleanup(@() delete(fig));
-    button = findall(fig, 'Tag', 'GenerateParameters');
-    button.ButtonPushedFcn(button, []);
+    local_send(fig, 'Generate', '');
     assert(isfile(config.ParametersFile));
-    button = findall(fig, 'Tag', 'PreviewSldd');
-    button.ButtonPushedFcn(button, []);
-    details = findall(fig, 'Tag', 'InterfaceDifferences');
-    assert(isempty(details.Data) && size(details.Data, 2) == 6);
+    local_send(fig, 'Preview', '');
+    assert(isempty(local_rows(fig)) && size(local_rows(fig), 2) == 6);
     clear figCleanup;
     config.SourceXlsx = 1;
     local_write(configFile, jsonencode(config));
@@ -551,16 +519,13 @@ function local_testComparisonScope(sandbox)
     local_write(configFile, jsonencode(config));
     fig = interface_tools_gui(struct('ConfigFile', configFile, 'ConfirmFcn', @(varargin) true));
     figCleanup = onCleanup(@() delete(fig));
-    sheets = findall(fig, 'Tag', 'SyncSheets');
-    sheets.Value = {'Selected'};
-    sheets.ValueChangedFcn(sheets, []);
-    button = findall(fig, 'Tag', 'PreviewSldd');
-    button.ButtonPushedFcn(button, []);
-    details = findall(fig, 'Tag', 'InterfaceDifferences');
-    assert(isequal(details.Data(:, 2:end), table2cell(scoped.Changes)));
-    selectAll = findall(fig, 'Tag', 'SelectChanges');
-    selectAll.ButtonPushedFcn(selectAll, []);
-    assert(all(cell2mat(details.Data(:, 1))));
+    local_send(fig, 'Sheets', struct('names', {{'Selected'}}));
+    local_send(fig, 'Preview', '');
+    shown = local_rows(fig);
+    assert(isequal(shown(:, 2:end), table2cell(scoped.Changes)));
+    local_tick(fig, 1:size(local_rows(fig), 1), true);
+    shown = local_rows(fig);
+    assert(all(cell2mat(shown(:, 1))));
     clear figCleanup;
     opts = struct('Mode', 'apply', 'SelectedChanges', preview.Changes, ...
         'ExpectedSnapshot', {preview.Snapshot});
@@ -694,19 +659,16 @@ function local_testPropertyUpdates(sandbox)
     local_write(configFile, jsonencode(config));
     fig = interface_tools_gui(struct('ConfigFile', configFile, 'ConfirmFcn', @(varargin) true));
     figCleanup = onCleanup(@() delete(fig));
-    button = findall(fig, 'Tag', 'PreviewSldd');
-    button.ButtonPushedFcn(button, []);
-    details = findall(fig, 'Tag', 'InterfaceDifferences');
-    assert(size(details.Data, 1) == preview.MetadataMismatch);
-    assert(all(strcmp(details.Data(:, 2), 'PROPERTY_DIFF')));
-    button = findall(fig, 'Tag', 'SelectChanges');
-    button.ButtonPushedFcn(button, []);
-    drawnow; pause(0.2);
+    local_send(fig, 'Preview', '');
+    assert(size(local_rows(fig), 1) == preview.MetadataMismatch);
+    shown = local_rows(fig);
+    assert(all(strcmp(shown(:, 2), 'PROPERTY_DIFF')));
+    local_tick(fig, 1:size(local_rows(fig), 1), true);
+    drawnow; pause(1);
     exportapp(fig, fullfile(sandbox, 'gui-property-updates.png'));
-    button = findall(fig, 'Tag', 'SyncSldd');
-    assert(strcmp(button.Enable, 'on'));
-    button.ButtonPushedFcn(button, []);
-    assert(isempty(details.Data) && strcmp(button.Enable, 'off'));
+    assert(local_ticked(fig) > 0);
+    local_apply(fig);
+    assert(isempty(local_rows(fig)) && local_ticked(fig) == 0);
     clear figCleanup;
     after = sync_bus_interfaces_from_excel(source, file, 'all', 'preview');
     assert(isempty(after.Changes) && ~after.Saved);
@@ -812,47 +774,39 @@ function local_testReviewedRegressions(sandbox)
     local_write(configFile, jsonencode(config));
     fig = interface_tools_gui(struct('ConfigFile', configFile, 'ConfirmFcn', @(varargin) true));
     figCleanup = onCleanup(@() delete(fig));
-    sheets = findall(fig, 'Tag', 'SyncSheets');
     assert(strcmp(fig.Name, 'Interface Tools'));
-    assert(isequal(sort(string(sheets.Items)), ["All", "Wide"]));
-    sheets.Value = {'All'};
-    sheets.ValueChangedFcn(sheets, []);
-    button = findall(fig, 'Tag', 'PreviewSldd');
-    button.ButtonPushedFcn(button, []);
-    details = findall(fig, 'Tag', 'InterfaceDifferences');
-    assert(isequal(details.Data(:, 3), {'VisibleBus.V'}));
-    button = findall(fig, 'Tag', 'SelectChanges');
-    button.ButtonPushedFcn(button, []);
-    button = findall(fig, 'Tag', 'SyncSldd');
+    assert(isequal(sort(string(findall(fig, 'Tag', 'InterfaceView').Data.Sheets)), ["All", "Wide"]));
+    local_send(fig, 'Sheets', struct('names', {{'All'}}));
+    local_send(fig, 'Preview', '');
+    shown = local_rows(fig);
+    assert(isequal(shown(:, 3), {'VisibleBus.V'}));
+    local_tick(fig, 1:size(local_rows(fig), 1), true);
     closeTimer = timer('ExecutionMode', 'fixedSpacing', 'Period', 0.01, ...
-        'TimerFcn', @(clock, ~) local_attemptBusyClose(clock, fig, button));
+        'TimerFcn', @(clock, ~) local_attemptBusyClose(clock, fig));
     timerCleanup = onCleanup(@() delete(closeTimer));
     start(closeTimer);
-    button.ButtonPushedFcn(button, []);
+    local_apply(fig);
     assert(isvalid(fig) && getappdata(fig, 'ReviewCloseAttempted'));
-    assert(isempty(details.Data) && strcmp(button.Enable, 'off'));
+    assert(isempty(local_rows(fig)) && local_ticked(fig) == 0);
     clear timerCleanup;
-    activity = findall(fig, 'Tag', 'ActivityLog');
-    sheetReads = regexp(strjoin(activity.Value, newline), '\[READ XLSX\][^\r\n]+', 'match');
+    sheetReads = regexp(local_log(fig), '\[READ XLSX\][^\r\n]+', 'match');
     assert(isequal(sheetReads, repmat({'[READ XLSX] 1/1: All'}, 1, 3)), ...
         'Preview, Apply, and the refreshed preview must read only the selected sheet.');
     dd = Simulink.dictionary.archdata.open(dictionary);
     assert(isequal(getInterfaceNames(dd), {'VisibleBus'}));
     assert(isequal({getInterface(dd, 'VisibleBus').Elements.Name}, {'V'}));
     close(dd);
-    button = findall(fig, 'Tag', 'GenerateParameters');
-    button.ButtonPushedFcn(button, []);
+    local_send(fig, 'Generate', '');
     run(config.ParametersFile);
     assert(reviewParameter.Value == 1000 && pOtherSheet.Value == 8);
     assert(~contains(fileread(config.ParametersFile), ...
         {'pUppercase', 'pWidePadded', 'pWideNotUsed', 'pWideBlank'}));
-    sourceField = findall(fig, 'Tag', 'SourceXlsx');
     setappdata(fig, 'ReviewCloseAttempted', false);
     closeTimer = timer('ExecutionMode', 'fixedSpacing', 'Period', 0.01, ...
-        'TimerFcn', @(clock, ~) local_attemptBusyClose(clock, fig, sourceField));
+        'TimerFcn', @(clock, ~) local_attemptBusyClose(clock, fig));
     timerCleanup = onCleanup(@() delete(closeTimer));
     start(closeTimer);
-    sourceField.ValueChangedFcn(sourceField, []);
+    local_send(fig, 'Load', struct('path', workbook));
     assert(isvalid(fig) && getappdata(fig, 'ReviewCloseAttempted'));
     clear timerCleanup;
     close(fig);
@@ -962,43 +916,44 @@ function local_testSafetyRegressions(sandbox)
     dialog = containers.Map({'accept', 'message'}, {false, ''});
     fig = interface_tools_gui(struct('ConfigFile', configFile, 'ConfirmFcn', @(message, ~) local_answer(dialog, message)));
     figCleanup = onCleanup(@() delete(fig));
-    find = @(tag) findall(fig, 'Tag', tag);
-    press = @(tag) feval(get(find(tag), 'ButtonPushedFcn'), find(tag), []);
-    details = find('InterfaceDifferences');
-    press('PreviewSldd');
-    filter = find('ActionFilter');
-    filter.Value = 'REMOVE';
-    filter.ValueChangedFcn(filter, []);
-    assert(isequal(details.Data(:, 3), {'SafeBus.Old'}));
-    press('SelectChanges');
-    filter.Value = 'All changes';
-    filter.ValueChangedFcn(filter, []);
-    search = find('SearchChanges');
-    search.ValueChangingFcn(search, struct('Value', 'SINGLE'));
-    assert(size(details.Data, 1) == 1, 'Search must update while typing.');
-    search.Value = 'SINGLE';
-    search.ValueChangedFcn(search, []);
-    assert(isequal(details.Data(:, 3), {'SafeBus.New'}) && ~details.Data{1, 1});
-    apply = find('SyncSldd');
-    assert(contains(apply.Text, '(1)'), 'A hidden tick must stay selected.');
-    press('SyncSldd');
+    html = findall(fig, 'Tag', 'InterfaceView');
+    local_send(fig, 'Preview', '');
+    shown = local_rows(fig);
+    removal = find(strcmp(shown(:, 3), 'SafeBus.Old'));
+    addition = find(strcmp(shown(:, 3), 'SafeBus.New'));
+    local_tick(fig, removal, true);
+    local_send(fig, 'Apply', struct('revision', html.UserData.Revision, 'hidden', 1));
     assert(contains(dialog('message'), 'SafeBus.Old') && contains(dialog('message'), 'hidden'));
     assert(isequal(before, local_bytes(dictionary)), 'A declined Apply changed the dictionary.');
-    press('ClearChanges');
-    details.CellEditCallback(details, struct('Indices', [1 1], 'NewData', true));
-    search.Value = 'no such row';
-    search.ValueChangedFcn(search, []);
-    assert(isempty(details.Data) && contains(apply.Text, '(1)'));
-    search.Value = '';
-    search.ValueChangedFcn(search, []);
-    ticked = cell2mat(details.Data(:, 1));
-    assert(isequal(details.Data(ticked, 3), {'SafeBus.New'}), 'A filtered edit must tick its own row.');
+    local_tick(fig, 1:size(shown, 1), false);
+    assert(~any(cell2mat(html.Data.Chosen)));
+
+    % Malformed, out-of-range and outdated requests must change nothing.
+    revision = html.UserData.Revision;
+    ignored = {'Tick', struct('revision', revision, 'rows', 99, 'value', true); ...
+        'Tick', struct('revision', revision, 'rows', 0, 'value', true); ...
+        'Tick', struct('revision', revision, 'rows', 1.5, 'value', true); ...
+        'Tick', struct('revision', revision, 'rows', 'x', 'value', true); ...
+        'Tick', struct('revision', revision, 'rows', 1, 'value', 'yes'); ...
+        'Tick', struct('revision', revision - 1, 'rows', 1, 'value', true); ...
+        'Tick', struct('revision', revision); 'Tick', ''; 'Apply', ''; 'Load', 5; ...
+        'Sheets', struct('names', 5); 'Unknown', 'x'};
+    for k = 1:size(ignored, 1)
+        local_send(fig, ignored{k, :});
+    end
+    assert(~any(cell2mat(html.Data.Chosen)) && html.UserData.Revision == revision);
+    assert(strcmp(html.Data.Source, workbook) && isequal(html.Data.Sheets, html.Data.SelectedSheets));
+    local_send(fig, 'Sheets', struct('names', {{'Missing sheet'}}));
+    assert(isempty(html.Data.SelectedSheets) && isempty(local_rows(fig)));
+    local_send(fig, 'AllSheets', '');
+    local_send(fig, 'Preview', '');
+    local_tick(fig, addition, true);
     fig.Position(3:4) = [1180 920];
     drawnow;
-    pause(0.5);
+    pause(1);
     exportapp(fig, fullfile(sandbox, 'gui-filter.png'));
     dialog('accept') = true;
-    press('SyncSldd');
+    local_send(fig, 'Apply', struct('revision', html.UserData.Revision, 'hidden', 0));
     dd = Simulink.dictionary.archdata.open(dictionary);
     assert(isequal({getInterface(dd, 'SafeBus').Elements.Name}, {'Old', 'Keep', 'New'}));
     close(dd);
@@ -1007,9 +962,8 @@ function local_testSafetyRegressions(sandbox)
     local_write(fullfile(pwd, 'sync_bus_interfaces_from_excel.m'), 'error(''Shadow copy must not run.'');');
     shadowCleanup = onCleanup(@() delete(fullfile(sandbox, 'sync_bus_interfaces_from_excel.m')));
     rehash;
-    press('PreviewSldd');
-    activity = find('ActivityLog');
-    assert(contains(strjoin(activity.Value, newline), 'Another copy of sync_bus_interfaces_from_excel'));
+    local_send(fig, 'Preview', '');
+    assert(contains(local_log(fig), 'Another copy of sync_bus_interfaces_from_excel'));
     clear shadowCleanup figCleanup;
     rehash;
     fprintf('PASS: unsafe workbook text, values, modes, types, confirmation, filters, shadowed backend.\n');
@@ -1020,15 +974,52 @@ function accepted = local_answer(dialog, message)
     accepted = dialog('accept');
 end
 
+function local_send(fig, name, data)
+% Send the same event as the HTML page.
+    html = findall(fig, 'Tag', 'InterfaceView');
+    html.HTMLEventReceivedFcn(html, struct('HTMLEventName', name, 'HTMLEventData', {data}));
+end
+
+function local_tick(fig, rows, value)
+    html = findall(fig, 'Tag', 'InterfaceView');
+    local_send(fig, 'Tick', struct('revision', html.UserData.Revision, 'rows', rows, 'value', value));
+end
+
+function local_apply(fig)
+    html = findall(fig, 'Tag', 'InterfaceView');
+    local_send(fig, 'Apply', struct('revision', html.UserData.Revision, 'hidden', 0));
+end
+
+function rows = local_rows(fig)
+% Ticks and cells exactly as sent to the page.
+    html = findall(fig, 'Tag', 'InterfaceView');
+    items = html.UserData.Rows;
+    rows = cell(0, 6);
+    if ~isempty(items)
+        cells = struct2cell(items).';
+        rows = [html.Data.Chosen(:), cells(:, 1:5)];
+    end
+end
+
+function count = local_ticked(fig)
+    html = findall(fig, 'Tag', 'InterfaceView');
+    count = sum(cell2mat(html.Data.Chosen));
+end
+
+function text = local_log(fig)
+    html = findall(fig, 'Tag', 'InterfaceView');
+    text = strjoin(html.UserData.Log, newline);
+end
+
 function local_failParameterRead(message)
     if contains(message, '[READ PARAMETERS]')
         error('InterfaceTools:TestFailure', 'Simulated parameter read failure.');
     end
 end
 
-function local_attemptBusyClose(clock, fig, button)
+function local_attemptBusyClose(clock, fig)
     % A timer may fire before callback entry; close only after work has begun.
-    if isvalid(fig) && strcmp(button.Enable, 'off')
+    if isvalid(fig) && findall(fig, 'Tag', 'InterfaceView').Data.Busy
         setappdata(fig, 'ReviewCloseAttempted', true);
         close(fig);
         stop(clock);

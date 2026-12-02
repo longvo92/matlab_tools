@@ -25,7 +25,7 @@
 | **Bus element signal naming** | `2.0.3` | CLI and GUI to name In/Out Bus Element signals, stop tracing at Signal Copy/Conversion or Specification, and show propagated Out Bus labels. | [Backend](tools/signal_naming/nameBusElementSignals.m) + optional [GUI](tools/signal_naming/nameBusElementSignalsGui.m) |
 | **Forbidden block checker** | `1.0.1` | Checks models and references against JSON rules. Active violations stop the pipeline; commented blocks and blocks feeding only Terminators produce warnings. | [checkForbiddenBlocks.m](tools/forbidden_blocks/checkForbiddenBlocks.m) + [JSON rules](tools/forbidden_blocks/forbidden_blocks.json) |
 | **Quick simulation setup** | `1.0.1` | Creates a model, loads MAT data and M-file scripts, links an SLDD, and reuses the first available workspace config set. | [quickSimEnv.m](tools/quick_sim/quickSimEnv.m) |
-| **Interface tools** | `2.0.0` | Compares Excel buses directly with SLDD Data Interfaces; lets you tick individual element/property changes to apply, and generates parameter M-files. | [Interface bundle](tools/interface_tools/) |
+| **Interface tools** | `2.1.0` | Compares Excel buses directly with SLDD Data Interfaces; lets you tick individual element/property changes to apply, and generates parameter M-files. | [Interface bundle](tools/interface_tools/) |
 | **AUTOSAR Code Mappings** | `1.3.3` | CLI/GUI to preview/apply per-model mapping rules, including SwAddrMethod, access modes, memory/calibration/NVRAM settings and defaults in one CSV. | [AUTOSAR mapping bundle](tools/autosar_mapping/) |
 
 ## Quick start
@@ -261,7 +261,7 @@ workflow is described in [MathWorks AUTOSAR mapping API](https://www.mathworks.c
 
 ## Interface tools
 
-Requires MATLAB/Simulink R2024a or later. Copy all three M-files and the JSON config
+Requires MATLAB/Simulink R2024a or later. Copy all three M-files, the HTML page, and the JSON config
 from [`tools/interface_tools/`](tools/interface_tools/) into the same folder.
 
 Edit [interface_tools_config.json](tools/interface_tools/interface_tools_config.json)
@@ -312,8 +312,8 @@ or shared type, the tool creates an element-specific ValueType for its updated
 properties, preserving the original type and other elements that use it.
 Each element addition/removal still has one checkbox.
 
-The model list spans the wider SLDD panel. On short windows, the differences
-table keeps a minimum height; scroll the main window to reach the lower panels.
+Tick the sheets to compare in the SLDD panel. In narrow windows the panels stack;
+scroll the window to reach the lower ones. The window works offline.
 The Activity log streams sheet reads,
 SLDD reads, comparison counts, element changes, parameter results, and warnings;
 it retains the full session history. **Follow latest** shows new messages at the top, so no repeated scrolling
@@ -336,8 +336,8 @@ selected buses are ignored.
 Run **Preview differences**, tick individual **Apply** checkboxes, then click
 **Apply selected**. A confirmation shows the target SLDD, the counts, and up to five
 elements to be removed. Use the action list and search box to filter the table;
-ticks on hidden rows are kept and included. **Select all shown** and **Clear all** sit at the left
-above the differences table, including in narrow windows. Checkboxes start cleared;
+ticks on hidden rows are kept and included. **Select all shown** and **Clear all** sit above
+the differences table. Checkboxes start cleared;
 **Select all shown** selects the visible
 editable local ADD/REMOVE/PROPERTY_DIFF rows. Referenced interfaces cannot be
 selected. The table refreshes after Apply and clears the selection. Changing

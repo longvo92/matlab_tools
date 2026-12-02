@@ -16,7 +16,7 @@ Small, self-contained, reusable MATLAB/Simulink tools for everyday Model-Based D
 ## Invariants
 - Respect the loaded model state, dictionaries, architecture interfaces and existing mappings; no unintended model changes or data loss.
 - Use only APIs available on the declared MATLAB release; newer default-method APIs are unavailable on R2024a.
-- The interface GUI bundle (`interface_tools_gui.m`, `sync_bus_interfaces_from_excel.m`, `generate_simulink_parameters.m` and `interface_tools_config.json`) ships together at one version.
+- The interface GUI bundle (`interface_tools_gui.m`, `interface_tools_gui.html`, `sync_bus_interfaces_from_excel.m`, `generate_simulink_parameters.m` and `interface_tools_config.json`) ships together at one version.
 - Each tool is versioned independently (MAJOR.MINOR.PATCH), kept in sync across M-file help, README and CHANGELOG.
 
 Working rules live in the owner's global instructions.
