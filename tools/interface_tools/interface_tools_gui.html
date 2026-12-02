@@ -175,23 +175,25 @@ function setup(component) {
     $('detail').textContent = state.Detail;
     $('status').dataset.level = state.Level;
     const selected = new Set(list(state.SelectedSheets));
-    $('sheets').replaceChildren(...list(state.Sheets).map(name => {
+    const names = list(state.Sheets), old = [...document.querySelectorAll('#sheets input')];
+    if (old.length !== names.length || old.some((b, i) => b.value !== names[i])) $('sheets').replaceChildren(...names.map(name => {
       const label = document.createElement('label'), box = document.createElement('input');
       box.type = 'checkbox';
       box.value = name;
-      box.checked = box.defaultChecked = selected.has(name);
-      box.disabled = state.Busy;
-      box.addEventListener('change', () => send('Sheets',
-        { names: [...document.querySelectorAll('#sheets input:checked')].map(b => b.value) }));
+      box.addEventListener('change', () => send('Sheet', { name, value: box.checked }));
       label.append(box, document.createTextNode(name));
       return label;
     }));
+    document.querySelectorAll('#sheets input').forEach(box => {
+      box.checked = box.defaultChecked = selected.has(box.value);
+      box.disabled = state.Busy;
+    });
     const count = list(state.Chosen).filter(Boolean).length;
     document.querySelectorAll('[data-busy]').forEach(e => { e.disabled = state.Busy; });
     $('apply').textContent = '2. Apply selected (' + count + ')';
     $('apply').disabled = state.Busy || count === 0;
     $('app').classList.toggle('busy', state.Busy);
-    if ($('filter').value === 'ticked') renderRows(); else syncTicks();
+    syncTicks(); // Keep rows in place: a vanishing row would move the next click.
   }
 
   function addLog(entries) {
@@ -233,7 +235,11 @@ function setup(component) {
   $('tickShown').addEventListener('click', () => send('Tick', { revision, rows: shown.map(i => i + 1), value: true }));
   $('tickNone').addEventListener('click', () => send('Tick', { revision, rows: rows.map((_, i) => i + 1), value: false }));
   $('filter').addEventListener('change', renderRows);
-  $('search').addEventListener('input', renderRows);
+  let searchTimer;
+  $('search').addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(renderRows, 120);
+  });
   $('follow').addEventListener('change', flushLog);
   renderState();
   send('Ready');

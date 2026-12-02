@@ -11,6 +11,7 @@ Small, self-contained, reusable MATLAB/Simulink tools for everyday Model-Based D
 
 ## Commands
 - Lint: `mh_lint .`
+- Interface page test (needs Edge or Chrome): `python -m unittest discover -s tests -p "test_*.py"`.
 - Tests: run the matching `tests/test*.m` in a live MATLAB session, e.g. `tests/testInterfaceTools.m` for interface tools.
 
 ## Invariants

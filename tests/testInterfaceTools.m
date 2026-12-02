@@ -89,6 +89,11 @@ function testInterfaceTools(scope)
     drawnow;
     html = findall(fig, 'Tag', 'InterfaceView');
     assert(isscalar(html) && isfile(html.HTMLSource));
+    waited = tic;
+    while ~isfield(html.UserData, 'Ready') && toc(waited) < 30
+        pause(0.2);
+    end
+    assert(isfield(html.UserData, 'Ready'), 'The real page did not start.');
     originalPosition = fig.Position;
     fig.Position = [40 40 720 668];
     drawnow;
@@ -128,7 +133,7 @@ function testInterfaceTools(scope)
     assert(strcmp(shown{removeRow, 5}, 'Status=remove') && contains(shown{removeRow, 6}, 'Dim=1'));
     local_tick(fig, addRow, true);
     local_tick(fig, removeRow, true);
-    assert(local_ticked(fig) > 0 && local_ticked(fig) == 3);
+    assert(local_ticked(fig) == 3);
     drawnow; pause(1); % Let the web UI paint before capturing the controls.
     exportapp(fig, fullfile(sandbox, 'gui-selected.png'));
     local_apply(fig);
@@ -787,6 +792,7 @@ function local_testReviewedRegressions(sandbox)
     start(closeTimer);
     local_apply(fig);
     assert(isvalid(fig) && getappdata(fig, 'ReviewCloseAttempted'));
+    assert(isappdata(fig, 'BusyRequestsIgnored'));
     assert(isempty(local_rows(fig)) && local_ticked(fig) == 0);
     clear timerCleanup;
     sheetReads = regexp(local_log(fig), '\[READ XLSX\][^\r\n]+', 'match');
@@ -922,6 +928,12 @@ function local_testSafetyRegressions(sandbox)
     removal = find(strcmp(shown(:, 3), 'SafeBus.Old'));
     addition = find(strcmp(shown(:, 3), 'SafeBus.New'));
     local_tick(fig, removal, true);
+    dialog('message') = '';
+    local_send(fig, 'Apply', struct('revision', html.UserData.Revision - 1, 'hidden', 0));
+    assert(isempty(dialog('message')), 'An outdated Apply must be rejected before the question.');
+    logCount = numel(html.UserData.Log);
+    local_send(fig, 'Ready', '');
+    assert(numel(html.UserData.Log) == logCount && local_ticked(fig) == 1, 'Ready must not lose state.');
     local_send(fig, 'Apply', struct('revision', html.UserData.Revision, 'hidden', 1));
     assert(contains(dialog('message'), 'SafeBus.Old') && contains(dialog('message'), 'hidden'));
     assert(isequal(before, local_bytes(dictionary)), 'A declined Apply changed the dictionary.');
@@ -945,6 +957,10 @@ function local_testSafetyRegressions(sandbox)
     assert(strcmp(html.Data.Source, workbook) && isequal(html.Data.Sheets, html.Data.SelectedSheets));
     local_send(fig, 'Sheets', struct('names', {{'Missing sheet'}}));
     assert(isempty(html.Data.SelectedSheets) && isempty(local_rows(fig)));
+    local_send(fig, 'Sheet', struct('name', html.Data.Sheets{1}, 'value', true));
+    assert(isequal(html.Data.SelectedSheets, html.Data.Sheets));
+    local_send(fig, 'Sheet', struct('name', html.Data.Sheets{1}, 'value', false));
+    assert(isempty(html.Data.SelectedSheets));
     local_send(fig, 'AllSheets', '');
     local_send(fig, 'Preview', '');
     local_tick(fig, addition, true);
@@ -957,6 +973,25 @@ function local_testSafetyRegressions(sandbox)
     dd = Simulink.dictionary.archdata.open(dictionary);
     assert(isequal({getInterface(dd, 'SafeBus').Elements.Name}, {'Old', 'Keep', 'New'}));
     close(dd);
+
+    clear figCleanup;
+    addpath(folder); % Let the parent find its reference.
+
+    % Rows of a referenced dictionary must never be ticked.
+    parent = fullfile(folder, 'parent.sldd');
+    dd = Simulink.dictionary.archdata.create(parent);
+    addReference(dd, 'safety.sldd');
+    save(dd);
+    close(dd);
+    config.SlddFile = parent;
+    local_write(configFile, jsonencode(config));
+    fig = interface_tools_gui(struct('ConfigFile', configFile, 'ConfirmFcn', @(varargin) true));
+    figCleanup = onCleanup(@() delete(fig));
+    html = findall(fig, 'Tag', 'InterfaceView');
+    local_send(fig, 'Preview', '');
+    assert(~isempty(html.UserData.Rows) && ~any([html.UserData.Rows.Selectable]));
+    local_tick(fig, 1:size(local_rows(fig), 1), true);
+    assert(local_ticked(fig) == 0, 'Read-only rows must not be ticked.');
 
     % A copy of the backend in the current folder must not run.
     local_write(fullfile(pwd, 'sync_bus_interfaces_from_excel.m'), 'error(''Shadow copy must not run.'');');
@@ -1021,6 +1056,13 @@ function local_attemptBusyClose(clock, fig)
     % A timer may fire before callback entry; close only after work has begun.
     if isvalid(fig) && findall(fig, 'Tag', 'InterfaceView').Data.Busy
         setappdata(fig, 'ReviewCloseAttempted', true);
+        before = findall(fig, 'Tag', 'InterfaceView').Data;
+        local_send(fig, 'Sheets', struct('names', {{}}));
+        local_send(fig, 'Load', struct('path', ''));
+        after = findall(fig, 'Tag', 'InterfaceView').Data;
+        assert(isequal(before.SelectedSheets, after.SelectedSheets) && strcmp(before.Source, after.Source), ...
+            'Requests sent while busy must be ignored.');
+        setappdata(fig, 'BusyRequestsIgnored', true);
         close(fig);
         stop(clock);
     end

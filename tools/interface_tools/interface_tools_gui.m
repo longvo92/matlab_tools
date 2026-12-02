@@ -84,6 +84,7 @@ function fig = interface_tools_gui(opts)
         data = event.HTMLEventData;
         name = char(event.HTMLEventName);
         if strcmp(name, 'Ready')
+            html.UserData.Ready = true;
             sendRows();
             pushState();
             sentLog = 0;
@@ -102,6 +103,13 @@ function fig = interface_tools_gui(opts)
                 end
             case 'AllSheets'
                 selectSheets(view.Sheets);
+            case 'Sheet'
+                if hasText(data, 'name') && isfield(data, 'value') && ...
+                        islogical(data.value) && isscalar(data.value)
+                    names = setdiff(view.SelectedSheets, {char(data.name)});
+                    if data.value, names = [reshape(names, 1, []), {char(data.name)}]; end
+                    selectSheets(names);
+                end
             case 'Sheets'
                 if isstruct(data) && isfield(data, 'names')
                     selectSheets(data.names);
@@ -151,11 +159,14 @@ function fig = interface_tools_gui(opts)
     % Select source XLSX / discover project
     % ------------------------------------------------------------
     function browseExcel()
+        enableActions('off');
+        restore = onCleanup(@() enableActions('on'));
         [filename, folder] = uigetfile( ...
             {'*.xlsx;*.xlsm', 'Excel workbooks (*.xlsx, *.xlsm)'}, ...
             'Select interface XLSX');
         if isequal(filename, 0), return; end
         if ~isvalid(fig), return; end
+        clear restore;
         view.Source = fullfile(folder, filename);
         loadExcel();
     end
@@ -170,6 +181,7 @@ function fig = interface_tools_gui(opts)
         parametersFile = '';
         knownSheets = strings(1, 0);
         unreadableSheets = strings(1, 0);
+        view.Unreadable = {};
         view.Sheets = {};
         view.SelectedSheets = {};
         view.Project = 'Automatic project discovery';
@@ -412,7 +424,7 @@ function fig = interface_tools_gui(opts)
         if busy, view.Level = ''; end
         view.Busy = busy;
         pushState();
-        drawnow;
+        if busy, drawnow; end % Queued clicks must not start inside a cleanup.
     end
 
     function closeGui()
