@@ -18,6 +18,13 @@ function result = generate_simulink_parameters(xlsxFile, outputFile, selectedShe
 % counts problem rows/values, not note sheets or interface-only rows.
 % Generation fails and keeps the old output when nothing can be exported.
 % The output is replaced only after successful generation in a temporary file.
+%
+% AI agent contract:
+%   Use when: Simulink parameter definitions must be regenerated from the
+%   Excel rows with Status=Accept. Writes (and replaces) OUTPUTFILE only;
+%   confirm before overwriting an existing file. Check result.Warnings and
+%   report skipped rows. Errors (InterfaceTools:*): NoParameters,
+%   AmbiguousParameterStatus, ParameterOutput, ParameterWrite.
 
     if nargin < 2 || isempty(outputFile)
         outputFile = 'accepted_parameters.m';

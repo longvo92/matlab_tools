@@ -18,6 +18,16 @@ function fig = nameBusElementSignalsGui(sys, opts)
 %
 % Copy this file with nameBusElementSignals.m onto the MATLAB path.
 % No other repository files or installation are required.
+%
+% AI agent usage:
+%   Interactive tool for a human. Agents call the backend headless instead:
+%     r = nameBusElementSignals(SYS, struct('dryRun', true, 'verbose', false));
+%     r = nameBusElementSignals(SYS, struct('verbose', false));  % in-memory apply
+%   The GUI passes exactly overwrite/recurse/propagate plus dryRun and
+%   verbose=false, so results match. Preview first; never save unless asked.
+%   Scripted GUI checks: FIG.UserData has Report, Mode and Error; controls
+%   carry Tags TargetSystem, UseCurrent, Recurse, Overwrite, Propagate,
+%   Preview, Apply, Status and NamingResults.
 
     if nargin < 1 || isempty(sys), sys = local_currentSystem(); end
     if nargin < 2, opts = struct(); end

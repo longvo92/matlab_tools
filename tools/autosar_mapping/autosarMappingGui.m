@@ -9,6 +9,17 @@ function fig = autosarMappingGui(model, opts)
 %   Results list changes first and unchanged rows last, matching CLI reports.
 %   Changes stay in memory; save the model explicitly in Simulink.
 %   Requires MATLAB/Simulink R2024a+, AUTOSAR Blockset. Copy the full bundle.
+%
+%   AI agent usage:
+%     Interactive tool for a human. Agents run the same engine headless:
+%       rules = exportAutosarMapping(MODEL, 'new.csv');     % read-only export
+%       r = configureAutosarMapping(MODEL, CSV);            % preview, no writes
+%       r = configureAutosarMapping(MODEL, CSV, struct('Mode', 'apply', ...
+%           'ExpectedSnapshot', {preview.Snapshot}));       % in-memory apply
+%     Results and errors match this GUI. Never call save_system unless asked.
+%     Scripted GUI checks: Visible='off'; FIG.UserData has Report, LastError
+%     and Busy; controls carry Tags AutosarMappingModel/Source/Calibration/
+%     Preview/Apply/Export/Results/Status.
     if nargin < 1, model = []; end
     if nargin < 2, opts = struct(); end
     if ~isstruct(opts) || ~isscalar(opts) || ...

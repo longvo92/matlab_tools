@@ -9,6 +9,11 @@ function rules = exportAutosarMapping(model, filename)
 %   Inactive NvBlockNeeds fields are omitted when NeedsNVRAMAccess=false.
 %   Runnable internal-data methods are omitted when grouping is disabled;
 %   native latent values remain untouched and available for rollback.
+%
+%   AI agent contract: read-only; use it first to discover valid Category,
+%   Element and Property identifiers for configureAutosarMapping rules.
+%   With CSVFILE, AutosarMapping:FileExists is raised instead of overwriting;
+%   pick a new file name. RULES has Model, Category, Element, Property, Value.
     adapter = autosarMapping.CodeMappingAdapter(model);
     records = adapter.inventory();
     rules = array2table(strings(0, 5), 'VariableNames', {'Model', 'Category', 'Element', 'Property', 'Value'});
