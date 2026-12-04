@@ -93,6 +93,8 @@ function testAutosarCalibrationAndGui(screenshotFile)
     applyButton = findall(fig, 'Tag', 'AutosarMappingApply');
     results = findall(fig, 'Tag', 'AutosarMappingResults');
     assert(strcmp(applyButton.Enable, 'off'));
+    status = findall(fig, 'Tag', 'AutosarMappingStatus');
+    assert(startsWith(status.Value{1}, 'Ready.'), 'Opening the GUI must show the Ready message.');
     local_click(previewButton);
     guiPreview = fig.UserData.Report;
     if ~isempty(fig.UserData.LastError), rethrow(fig.UserData.LastError); end

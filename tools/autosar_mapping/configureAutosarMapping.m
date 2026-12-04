@@ -1,5 +1,19 @@
 function report = configureAutosarMapping(model, source, opts)
-%CONFIGUREAUTOSARMAPPING Configure AUTOSAR Classic Code Mappings (v1.3.3).
+%CONFIGUREAUTOSARMAPPING Configure AUTOSAR Classic Code Mappings (v1.3.4).
+%
+%   AI agent contract:
+%     Use when: set or audit AUTOSAR Classic Code Mappings/SwAddrMethods of a
+%       loaded model from CSV rules or the global calibration JSON.
+%     Steps: exportAutosarMapping(MODEL, 'new.csv') to learn identifiers, edit
+%       rules, preview, show REPORT.Elements(Status=="Change") to the user, then
+%       apply with ExpectedSnapshot=preview.Snapshot. Save only when asked.
+%     Output: REPORT.Elements table (Category, Element, Property, Current,
+%       Desired, Status, Reason), Changed, Applied, Compliant, SkippedRules,
+%       CalibrationMatches, Snapshot. Changed==0 means already compliant.
+%     Errors (AutosarMapping:*): Options, MissingModelRule, UnmatchedRule,
+%       OverlappingRule, Value, ModelLocked, StalePreview (re-run preview),
+%       InternalDataGrouping. Fix the input; never retry apply blindly.
+%
 %   REPORT = configureAutosarMapping(MODEL, CSVFILE) previews property rules
 %   with columns Model,Category,Element,Property,Value. This single CSV also
 %   manages SwAddrMethod. SOURCE can be a table.
@@ -50,19 +64,6 @@ function report = configureAutosarMapping(model, source, opts)
 %     r = configureAutosarMapping('MotorCtrl', 'code_mapping.csv');
 %     r = configureAutosarMapping('MotorCtrl', 'code_mapping.csv', struct('Mode','apply'));
 %     save_system('MotorCtrl'); % Explicit save after review.
-%
-%   AI agent contract:
-%     Use when: set or audit AUTOSAR Classic Code Mappings/SwAddrMethods of a
-%       loaded model from CSV rules or the global calibration JSON.
-%     Steps: exportAutosarMapping(MODEL, 'new.csv') to learn identifiers, edit
-%       rules, preview, show REPORT.Elements(Status=="Change") to the user, then
-%       apply with ExpectedSnapshot=preview.Snapshot. Save only when asked.
-%     Output: REPORT.Elements table (Category, Element, Property, Current,
-%       Desired, Status, Reason), Changed, Applied, Compliant, SkippedRules,
-%       CalibrationMatches, Snapshot. Changed==0 means already compliant.
-%     Errors (AutosarMapping:*): Options, MissingModelRule, UnmatchedRule,
-%       OverlappingRule, Value, ModelLocked, StalePreview (re-run preview),
-%       InternalDataGrouping. Fix the input; never retry apply blindly.
     if nargin < 2, source = []; end
     if nargin < 3, opts = struct(); end
     if ~isstruct(opts) || ~isscalar(opts) || ...

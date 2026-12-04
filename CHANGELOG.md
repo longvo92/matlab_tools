@@ -2,6 +2,11 @@
 
 ## AUTOSAR Code Mappings
 
+### 1.3.4 - 2026-12-04
+
+- Show the Ready message when the GUI opens instead of "Inputs changed".
+- Put an AI agent contract first in each help block.
+
 ### 1.3.3 - 2026-10-28
 
 - Clear runnable internal-data methods before disabling grouping, preventing
@@ -176,6 +181,14 @@
   the interface bundle version. Property differences remain report-only.
 
 ## Bus element signal naming
+
+### 2.1.0 - 2026-12-04
+
+- Add a logical `changed` field to each report row, including trace-path
+  propagation changes.
+- Enable GUI Apply only after a Preview whose report has a changed row; a settings
+  change or Apply itself requires a new Preview.
+- Put an AI agent contract first in each help block.
 
 ### 2.0.3 - 2026-10-28
 

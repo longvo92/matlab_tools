@@ -1,23 +1,6 @@
 function fig = nameBusElementSignalsGui(sys, opts)
 %NAMEBUSELEMENTSIGNALSGUI Preview and apply bus-element signal names.
-% Version: 2.0.3 (Signal naming).
-%   nameBusElementSignalsGui
-%   fig = nameBusElementSignalsGui('MyModel/Subsystem')
-%   fig = nameBusElementSignalsGui(gcs, struct('overwrite', true))
-%
-% SYS defaults to the current Simulink system. Use current refreshes it.
-% OPTS initializes nameBusElementSignals options. The GUI exposes overwrite,
-% recurse, and propagate; remaining options retain their
-% backend defaults or supplied values. Preview always uses dryRun=true.
-% Apply edits the model in memory without saving it. Verbose output is off.
-% In Bus Element first lines keep their propagation setting. Out Bus Element
-% tracing stops at Signal Copy/Conversion and Signal Specification outputs.
-% Function Element Call / Function Element blocks without data ports are skipped.
-% The latest backend report is available in fig.UserData.Report.
-% Results list naming/propagation changes first and unchanged rows last.
-%
-% Copy this file with nameBusElementSignals.m onto the MATLAB path.
-% No other repository files or installation are required.
+% Version: 2.1.0 (Signal naming).
 %
 % AI agent usage:
 %   Interactive tool for a human. Agents call the backend headless instead:
@@ -29,6 +12,26 @@ function fig = nameBusElementSignalsGui(sys, opts)
 %   Scripted GUI checks: FIG.UserData has Report, Mode and Error; controls
 %   carry Tags TargetSystem, UseCurrent, Recurse, Overwrite, Propagate,
 %   Preview, Apply, Status and NamingResults.
+%
+%   nameBusElementSignalsGui
+%   fig = nameBusElementSignalsGui('MyModel/Subsystem')
+%   fig = nameBusElementSignalsGui(gcs, struct('overwrite', true))
+%
+% SYS defaults to the current Simulink system. Use current refreshes it.
+% OPTS initializes nameBusElementSignals options. The GUI exposes overwrite,
+% recurse, and propagate; remaining options retain their
+% backend defaults or supplied values. Preview always uses dryRun=true.
+% Apply is enabled only after a Preview that proposes changes; any setting
+% change or Apply itself requires a new Preview.
+% Apply edits the model in memory without saving it. Verbose output is off.
+% In Bus Element first lines keep their propagation setting. Out Bus Element
+% tracing stops at Signal Copy/Conversion and Signal Specification outputs.
+% Function Element Call / Function Element blocks without data ports are skipped.
+% The latest backend report is available in fig.UserData.Report.
+% Results list naming/propagation changes first and unchanged rows last.
+%
+% Copy this file with nameBusElementSignals.m onto the MATLAB path.
+% No other repository files or installation are required.
 
     if nargin < 1 || isempty(sys), sys = local_currentSystem(); end
     if nargin < 2, opts = struct(); end
@@ -52,7 +55,8 @@ function fig = nameBusElementSignalsGui(sys, opts)
         end
     end
     busy = false;
-    fig = uifigure('Name', 'Bus Element Signal Naming v2.0.3', ...
+    canApply = false; % True only after a Preview that proposes changes.
+    fig = uifigure('Name', 'Bus Element Signal Naming v2.1.0', ...
         'Position', [220 140 840 480], 'CloseRequestFcn', @(~, ~) closeGui());
     fig.UserData = struct('Report', [], 'Mode', '', 'Error', '');
     grid = uigridlayout(fig, [7 1], ...
@@ -83,7 +87,8 @@ function fig = nameBusElementSignalsGui(sys, opts)
         'ColumnWidth', {120, 120, '1x'}, 'Padding', [0 0 0 0]);
     preview = uibutton(actionGrid, 'Text', 'Preview', 'Tag', 'Preview', ...
         'ButtonPushedFcn', @(~, ~) runNaming(true));
-    apply = uibutton(actionGrid, 'Text', 'Apply', 'Tag', 'Apply', ...
+    apply = uibutton(actionGrid, 'Text', 'Apply', 'Tag', 'Apply', 'Enable', 'off', ...
+        'Tooltip', 'Run Preview first. Apply uses the previewed settings.', ...
         'ButtonPushedFcn', @(~, ~) runNaming(false));
     status = uilabel(grid, 'Text', 'Ready. Preview to inspect proposed signal names.', ...
         'Tag', 'Status', 'Interpreter', 'none');
@@ -92,7 +97,7 @@ function fig = nameBusElementSignalsGui(sys, opts)
         'ColumnWidth', {45, 130, 130, 180, 90, 'auto'}, ...
         'ColumnEditable', false, 'RowName', {});
     uilabel(grid, 'Text', 'Apply updates the model in memory. Save it in Simulink after review.');
-    controls = [target, current, recurse, overwrite, propagate, preview, apply];
+    controls = [target, current, recurse, overwrite, propagate, preview];
 
     function useCurrent()
         target.Value = local_currentSystem();
@@ -100,6 +105,8 @@ function fig = nameBusElementSignalsGui(sys, opts)
     end
 
     function invalidate()
+        canApply = false;
+        apply.Enable = 'off';
         results.Data = cell(0, 6);
         status.Tooltip = '';
         fig.UserData = struct('Report', [], 'Mode', '', 'Error', '');
@@ -107,6 +114,12 @@ function fig = nameBusElementSignalsGui(sys, opts)
     end
 
     function runNaming(dryRun)
+        if busy, return; end
+        if ~dryRun && ~canApply
+            status.Text = 'Run Preview first; Apply needs a Preview that proposes changes.';
+            fig.UserData.Error = status.Text;
+            return;
+        end
         invalidate();
         system = strtrim(target.Value);
         if isempty(system)
@@ -135,11 +148,13 @@ function fig = nameBusElementSignalsGui(sys, opts)
             results.Data = data;
             if dryRun, mode = 'Preview'; else, mode = 'Apply'; end
             fig.UserData = struct('Report', report, 'Mode', mode, 'Error', '');
+            canApply = dryRun && local_hasChanges(report);
             errors = sum(startsWith({report.status}, 'error:') | ...
                 startsWith({report.propagated}, 'err:'));
             status.Text = sprintf('%s: %d ports, %d proposed, %d named, %d errors.', ...
                 mode, numel(report), sum(startsWith({report.status}, 'dry-run')), ...
                 sum(startsWith({report.status}, 'set')), errors);
+            if dryRun && ~canApply, status.Text = [status.Text ' Nothing to apply.']; end
         catch ME
             fig.UserData.Error = ME.message;
             status.Text = ['Error: ' ME.message];
@@ -152,6 +167,7 @@ function fig = nameBusElementSignalsGui(sys, opts)
         for n = 1:numel(controls)
             controls(n).Enable = state;
         end
+        apply.Enable = strcmp(state, 'on') && canApply;
     end
 
     function finish()
@@ -162,6 +178,11 @@ function fig = nameBusElementSignalsGui(sys, opts)
     function closeGui()
         if ~busy, delete(fig); end
     end
+end
+
+function tf = local_hasChanges(report)
+    % The backend marks every row Apply would change, including trace lines.
+    tf = any([report.changed]);
 end
 
 function sys = local_currentSystem()
