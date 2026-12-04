@@ -63,6 +63,21 @@ function summary = sync_bus_interfaces_from_excel(xlsxFile, slddFile, selectedSh
 %   https://www.mathworks.com/help/simulink/slref/datainterface.simulink.dictionary.archdata.removeelement.html
 %   https://www.mathworks.com/help/simulink/slref/simulink.dictionary.archdata.dataelement.html
 %
+% AI agent contract:
+%   Use when: Data Interfaces (bus elements) in an SLDD must follow an Excel
+%     interface workbook. Not for Design Data buses or Service Interfaces.
+%   Steps: preview with struct('Mode','preview','IncludeSharedSheets',false);
+%     show summary.Changes(summary.Selectable, :) and summary.Skipped to the
+%     user; apply only approved rows via SelectedChanges plus
+%     ExpectedSnapshot=preview.Snapshot. Apply SAVES the SLDD to disk.
+%   Output: Changes (Action ADD/REMOVE/PROPERTY_DIFF), Selectable, Sources,
+%     Skipped, ToAdd, ToRemove, MetadataMismatch; after apply also Added,
+%     Removed, Updated and Saved.
+%   Errors (InterfaceTools:*): Selection, SourceConflict,
+%     AmbiguousElementStatus (fix Excel), DirtyDictionary (save or discard
+%     SLDD edits first), StalePreview (re-run preview), MissingInterface,
+%     PropertyUpdate.
+%
     if nargin < 3 || isempty(selectedSheets), selectedSheets = "all"; end
     if nargin < 4, modeOrLegacyExport = ""; end
     if nargin < 5 || isempty(mode), mode = "preview"; end

@@ -27,6 +27,23 @@ function fig = interface_tools_gui(opts)
 % No exporter or intermediate workbook is needed.
 % Activity log streams backend progress and retains all session messages.
 % New messages appear first. Disable Follow latest to pause the view.
+%
+% AI agent usage:
+%   Interactive tool for a human. Agents call the two backends headless with
+%   the options the GUI uses (IncludeSharedSheets=false, preview first):
+%     o = struct('Mode', 'preview', 'IncludeSharedSheets', false);
+%     p = sync_bus_interfaces_from_excel(XLSX, SLDD, {'Sheet1'}, o);
+%     rows = p.Selectable;  % then keep only the rows the user approved
+%     o.Mode = 'apply'; o.SelectedChanges = p.Changes(rows, :);
+%     o.ExpectedSnapshot = p.Snapshot;  % rejects edits made since preview
+%     s = sync_bus_interfaces_from_excel(XLSX, SLDD, {'Sheet1'}, o);  % saves SLDD
+%     generate_simulink_parameters(XLSX, fullfile(ROOT, 'architecture', 'Parameters.m'), 'all');
+%   SLDD and the parameter file are SlddFile/ParametersFile from
+%   interface_tools_config.json, resolved against the project ROOT (not pwd).
+%   Apply writes the SLDD to disk and generation overwrites the M-file:
+%   get the user's approval first.
+%   Scripted GUI checks use ConfirmFcn and the html component's UserData
+%   (Ready, Rows, Skipped, Revision, Log); see tests/testInterfaceTools.m.
 
     if nargin < 1, opts = struct(); end
     validateattributes(opts, {'struct'}, {'scalar'});
