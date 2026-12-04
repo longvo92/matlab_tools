@@ -23,8 +23,9 @@ function fig = nameBusElementSignalsGui(sys, opts)
 %   Interactive tool for a human. Agents call the backend headless instead:
 %     r = nameBusElementSignals(SYS, struct('dryRun', true, 'verbose', false));
 %     r = nameBusElementSignals(SYS, struct('verbose', false));  % in-memory apply
-%   The GUI passes exactly overwrite/recurse/propagate plus dryRun and
-%   verbose=false, so results match. Preview first; never save unless asked.
+%   The GUI passes its OPTS with overwrite/recurse/propagate taken from the
+%   checkboxes, plus dryRun and verbose=false; pass the same OPTS headless to
+%   get the same result. Preview first; never save unless asked.
 %   Scripted GUI checks: FIG.UserData has Report, Mode and Error; controls
 %   carry Tags TargetSystem, UseCurrent, Recurse, Overwrite, Propagate,
 %   Preview, Apply, Status and NamingResults.

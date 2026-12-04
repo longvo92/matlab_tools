@@ -37,9 +37,11 @@ function fig = interface_tools_gui(opts)
 %     o.Mode = 'apply'; o.SelectedChanges = p.Changes(rows, :);
 %     o.ExpectedSnapshot = p.Snapshot;  % rejects edits made since preview
 %     s = sync_bus_interfaces_from_excel(XLSX, SLDD, {'Sheet1'}, o);  % saves SLDD
-%     generate_simulink_parameters(XLSX, 'architecture/Parameters.m', 'all');
+%     generate_simulink_parameters(XLSX, fullfile(ROOT, 'architecture', 'Parameters.m'), 'all');
+%   SLDD and the parameter file are SlddFile/ParametersFile from
+%   interface_tools_config.json, resolved against the project ROOT (not pwd).
 %   Apply writes the SLDD to disk and generation overwrites the M-file:
-%   get the user's approval first. Paths come from interface_tools_config.json.
+%   get the user's approval first.
 %   Scripted GUI checks use ConfirmFcn and the html component's UserData
 %   (Ready, Rows, Skipped, Revision, Log); see tests/testInterfaceTools.m.
 

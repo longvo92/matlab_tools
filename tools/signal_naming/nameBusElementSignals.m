@@ -72,11 +72,14 @@ function report = nameBusElementSignals(sys, opts)
 %   AI agent contract:
 %     Use when: signal lines next to In/Out Bus Element ports need names that
 %       match their bus Element (AUTOSAR-style outer layer).
-%     Steps: run with struct('dryRun', true, 'verbose', false); show rows whose
-%       status is 'dry-run' or propagated is 'dry-run'; then run without dryRun.
-%       overwrite=true replaces existing names: only with the user's consent.
-%     Status values: 'dry-run', 'set', 'ok: already named', 'skipped: <why>',
-%       'error: <why>'. Propagated: 'on', 'dry-run', 'n/a', 'err: <why>' or ''.
+%     Steps: run with struct('dryRun', true, 'verbose', false); show rows where
+%       startsWith(status, 'dry-run') or propagated is 'dry-run'; then run
+%       without dryRun. overwrite=true replaces existing names: only with the
+%       user's consent.
+%     Match values by prefix; some carry a ' (<note>)' suffix. Status: 'dry-run',
+%       'set', 'ok: already named', 'skipped: <why>', 'error: <why>'.
+%       Propagated: 'on', 'on(already)', 'dry-run', 'n/a',
+%       'skipped: In Bus Element', 'err: <why>' or ''.
 %     Side effects: in-memory set_param only; never saves the model.
 
     if nargin < 1 || isempty(sys)
