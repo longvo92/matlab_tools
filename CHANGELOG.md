@@ -182,9 +182,11 @@
 
 ## Bus element signal naming
 
-### 2.0.4 - 2026-12-04
+### 2.1.0 - 2026-12-04
 
-- Enable GUI Apply only after a Preview that proposes changes; a settings
+- Add a logical `changed` field to each report row, including trace-path
+  propagation changes.
+- Enable GUI Apply only after a Preview whose report has a changed row; a settings
   change or Apply itself requires a new Preview.
 - Put an AI agent contract first in each help block.
 

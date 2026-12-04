@@ -89,7 +89,20 @@ function local_testPreviewOrdering()
     report = nameBusElementSignals(model, opts);
     assert(strcmp(report(1).block, [model '/Out']));
     assert(startsWith(report(1).status, 'ok:') && strcmp(report(1).propagated, 'on(already)'));
+    assert(report(1).changed && ~any([report(2:end).changed]), 'Trace-path changes mark their row.');
     assert(strcmp(get_param(model, 'Dirty'), 'off') && strcmp(local_propagated(traceLine), 'off'));
+    % The GUI enables Apply for a Preview whose only change is a trace line.
+    traceFig = nameBusElementSignalsGui(model, opts);
+    traceCleanup = onCleanup(@() delete(traceFig));
+    button = findall(traceFig, 'Tag', 'Preview');
+    button.ButtonPushedFcn(button, []);
+    traceApply = findall(traceFig, 'Tag', 'Apply');
+    assert(logical(traceApply.Enable), 'A trace-path-only Preview must enable Apply.');
+    traceApply.ButtonPushedFcn(traceApply, []);
+    assert(isempty(traceFig.UserData.Error) && strcmp(local_propagated(traceLine), 'on'));
+    assert(traceFig.UserData.Report(1).changed && ~traceApply.Enable);
+    clear traceCleanup;
+    set_param(get_param(traceLine, 'SrcPortHandle'), 'ShowPropagatedSignals', 'off');
     opts.dryRun = false;
     report = nameBusElementSignals(model, opts);
     assert(strcmp(report(1).block, [model '/Out']) && strcmp(local_propagated(traceLine), 'on'));

@@ -1,6 +1,6 @@
 function fig = nameBusElementSignalsGui(sys, opts)
 %NAMEBUSELEMENTSIGNALSGUI Preview and apply bus-element signal names.
-% Version: 2.0.4 (Signal naming).
+% Version: 2.1.0 (Signal naming).
 %
 % AI agent usage:
 %   Interactive tool for a human. Agents call the backend headless instead:
@@ -56,7 +56,7 @@ function fig = nameBusElementSignalsGui(sys, opts)
     end
     busy = false;
     canApply = false; % True only after a Preview that proposes changes.
-    fig = uifigure('Name', 'Bus Element Signal Naming v2.0.4', ...
+    fig = uifigure('Name', 'Bus Element Signal Naming v2.1.0', ...
         'Position', [220 140 840 480], 'CloseRequestFcn', @(~, ~) closeGui());
     fig.UserData = struct('Report', [], 'Mode', '', 'Error', '');
     grid = uigridlayout(fig, [7 1], ...
@@ -181,8 +181,8 @@ function fig = nameBusElementSignalsGui(sys, opts)
 end
 
 function tf = local_hasChanges(report)
-    % Same change rule as the backend's report ordering.
-    tf = any(startsWith({report.status}, 'dry-run') | strcmp({report.propagated}, 'dry-run'));
+    % The backend marks every row Apply would change, including trace lines.
+    tf = any([report.changed]);
 end
 
 function sys = local_currentSystem()

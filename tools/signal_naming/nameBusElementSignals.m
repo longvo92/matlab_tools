@@ -1,12 +1,12 @@
 function report = nameBusElementSignals(sys, opts)
 %NAMEBUSELEMENTSIGNALS Name signal lines after the Element of each In/Out Bus Element block.
-% Version: 2.0.4 (Signal naming).
+% Version: 2.1.0 (Signal naming).
 %
 %   AI agent contract:
 %     Use when: signal lines next to In/Out Bus Element ports need names that
 %       match their bus Element (AUTOSAR-style outer layer).
 %     Steps: run with struct('dryRun', true, 'verbose', false); show rows where
-%       startsWith(status, 'dry-run') or propagated is 'dry-run'; then run
+%       REPORT.changed is true; if none, there is nothing to apply. Then run
 %       without dryRun. overwrite=true replaces existing names: only with the
 %       user's consent.
 %     Match values by prefix; some carry a ' (<note>)' suffix. Status: 'dry-run',
@@ -63,7 +63,9 @@ function report = nameBusElementSignals(sys, opts)
 %   (empty prefix, false useLeafName); active values raise RemovedOption.
 %
 %   REPORT is a struct array with fields: block, kind ('In'/'Out'), element,
-%   name, parent, status, propagated.
+%   name, parent, status, propagated, changed. changed is true when the row
+%   names a line or enables a label (dry-run: would do so), including
+%   intermediate trace lines with propagateTracePath.
 %   Naming/propagation changes appear first, skipped/errors next, and already
 %   named rows without changes last. Order within each group is preserved.
 %
@@ -173,6 +175,8 @@ function report = nameBusElementSignals(sys, opts)
     changed = startsWith({report.status}, {'dry-run', 'set'}) | ...
         ismember({report.propagated}, {'dry-run', 'on'}) | ...
         ismember({report.block}, changedTraceBlocks);
+    changedFlags = num2cell(changed);
+    [report.changed] = changedFlags{:};
     unchanged = startsWith({report.status}, 'ok:') & ~changed & ...
         ~startsWith({report.propagated}, 'err:');
     report = report([find(changed), find(~changed & ~unchanged), find(unchanged)]);
@@ -430,13 +434,13 @@ end
 
 function r = local_emptyReport()
     r = struct('block', {}, 'kind', {}, 'element', {}, 'name', {}, ...
-        'parent', {}, 'status', {}, 'propagated', {});
+        'parent', {}, 'status', {}, 'propagated', {}, 'changed', {});
 end
 
 function r = local_mkRow(blk, kind, elem, nm, parent, status, prop)
     if nargin < 7, prop = ''; end
     r = struct('block', blk, 'kind', kind, 'element', elem, 'name', nm, ...
-        'parent', parent, 'status', status, 'propagated', prop);
+        'parent', parent, 'status', status, 'propagated', prop, 'changed', false);
 end
 
 function local_printReport(report, opts)
