@@ -1,6 +1,6 @@
 function report = nameBusElementSignals(sys, opts)
 %NAMEBUSELEMENTSIGNALS Name signal lines after the Element of each In/Out Bus Element block.
-% Version: 2.0.3 (Signal naming).
+% Version: 2.0.4 (Signal naming).
 %
 %   AI agent contract:
 %     Use when: signal lines next to In/Out Bus Element ports need names that

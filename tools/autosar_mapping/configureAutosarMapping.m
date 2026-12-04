@@ -1,5 +1,5 @@
 function report = configureAutosarMapping(model, source, opts)
-%CONFIGUREAUTOSARMAPPING Configure AUTOSAR Classic Code Mappings (v1.3.3).
+%CONFIGUREAUTOSARMAPPING Configure AUTOSAR Classic Code Mappings (v1.3.4).
 %
 %   AI agent contract:
 %     Use when: set or audit AUTOSAR Classic Code Mappings/SwAddrMethods of a

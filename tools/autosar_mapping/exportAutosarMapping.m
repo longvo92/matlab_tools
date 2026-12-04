@@ -1,5 +1,5 @@
 function rules = exportAutosarMapping(model, filename)
-%EXPORTAUTOSARMAPPING Export readable AUTOSAR Code Mappings (version 1.3.3).
+%EXPORTAUTOSARMAPPING Export readable AUTOSAR Code Mappings (version 1.3.4).
 %
 %   AI agent contract: read-only; use it first to discover valid Category,
 %   Element and Property identifiers for configureAutosarMapping rules.

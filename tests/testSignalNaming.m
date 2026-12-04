@@ -53,9 +53,18 @@ function local_testPreviewOrdering()
 
     fig = nameBusElementSignalsGui(model, opts);
     figCleanup = onCleanup(@() delete(fig));
+    applyButton = findall(fig, 'Tag', 'Apply');
+    assert(~applyButton.Enable, 'Apply must start disabled.');
+    applyButton.ButtonPushedFcn(applyButton, []);
+    assert(contains(fig.UserData.Error, 'Run Preview first') && strcmp(get_param(model, 'Dirty'), 'off'));
     button = findall(fig, 'Tag', 'Preview');
     button.ButtonPushedFcn(button, []);
     assert(isempty(fig.UserData.Error) && isequal(fig.UserData.Report, report));
+    assert(logical(applyButton.Enable), 'A Preview with changes enables Apply.');
+    target = findall(fig, 'Tag', 'TargetSystem');
+    target.ValueChangedFcn(target, []);
+    assert(~applyButton.Enable, 'Changed settings require a new Preview.');
+    button.ButtonPushedFcn(button, []);
     results = findall(fig, 'Tag', 'NamingResults');
     assert(isequal(results.Data(:, 6)', expected));
     assert(strcmp(get_param(model, 'Dirty'), 'off'));
@@ -63,11 +72,14 @@ function local_testPreviewOrdering()
     button.ButtonPushedFcn(button, []);
     assert(isempty(fig.UserData.Error) && isequal({fig.UserData.Report.block}, expected));
     assert(strcmp(local_propagated(outputLine), 'on'));
+    assert(~applyButton.Enable, 'Apply requires a new Preview after applying.');
     button = findall(fig, 'Tag', 'Preview');
     button.ButtonPushedFcn(button, []);
     unchangedOrder = strcat([model '/'], {'ESkipped', 'AKeep', 'BChange', 'CKeep', 'DChange', 'Out'});
     assert(isequal({fig.UserData.Report.block}, unchangedOrder));
     assert(all(startsWith({fig.UserData.Report(2:end).status}, 'ok:')));
+    status = findall(fig, 'Tag', 'Status');
+    assert(~applyButton.Enable && endsWith(status.Text, 'Nothing to apply.'));
 
     % Propagation changes on intermediate trace lines also lead the report.
     opts.propagateTracePath = true;
