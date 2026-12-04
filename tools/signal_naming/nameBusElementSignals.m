@@ -2,6 +2,19 @@ function report = nameBusElementSignals(sys, opts)
 %NAMEBUSELEMENTSIGNALS Name signal lines after the Element of each In/Out Bus Element block.
 % Version: 2.0.3 (Signal naming).
 %
+%   AI agent contract:
+%     Use when: signal lines next to In/Out Bus Element ports need names that
+%       match their bus Element (AUTOSAR-style outer layer).
+%     Steps: run with struct('dryRun', true, 'verbose', false); show rows where
+%       startsWith(status, 'dry-run') or propagated is 'dry-run'; then run
+%       without dryRun. overwrite=true replaces existing names: only with the
+%       user's consent.
+%     Match values by prefix; some carry a ' (<note>)' suffix. Status: 'dry-run',
+%       'set', 'ok: already named', 'skipped: <why>', 'error: <why>'.
+%       Propagated: 'on', 'on(already)', 'dry-run', 'n/a',
+%       'skipped: In Bus Element', 'err: <why>' or ''.
+%     Side effects: in-memory set_param only; never saves the model.
+%
 %   IN BUS ELEMENT : the line leaving the block is named after its Element;
 %                    its ShowPropagatedSignals setting is left unchanged.
 %   OUT BUS ELEMENT: traces upstream through virtual blocks (From/Goto,
@@ -68,19 +81,6 @@ function report = nameBusElementSignals(sys, opts)
 %
 %   Copy this file anywhere on the MATLAB path and call it; it has no
 %   dependencies on other files in this repository.
-%
-%   AI agent contract:
-%     Use when: signal lines next to In/Out Bus Element ports need names that
-%       match their bus Element (AUTOSAR-style outer layer).
-%     Steps: run with struct('dryRun', true, 'verbose', false); show rows where
-%       startsWith(status, 'dry-run') or propagated is 'dry-run'; then run
-%       without dryRun. overwrite=true replaces existing names: only with the
-%       user's consent.
-%     Match values by prefix; some carry a ' (<note>)' suffix. Status: 'dry-run',
-%       'set', 'ok: already named', 'skipped: <why>', 'error: <why>'.
-%       Propagated: 'on', 'on(already)', 'dry-run', 'n/a',
-%       'skipped: In Bus Element', 'err: <why>' or ''.
-%     Side effects: in-memory set_param only; never saves the model.
 
     if nargin < 1 || isempty(sys)
         sys = gcs;

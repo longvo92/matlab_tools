@@ -1,14 +1,5 @@
 function fig = autosarMappingGui(model, opts)
 %AUTOSARMAPPINGGUI Preview/apply AUTOSAR Code Mappings (version 1.3.3).
-%   autosarMappingGui opens a simple GUI for a loaded AUTOSAR Classic model.
-%   autosarMappingGui(MODEL, OPTS) optionally sets Source (model CSV),
-%   CalibrationConfig (global JSON, '' disables), and Visible ('on'/'off').
-%   Empty Source runs global calibration rules only. The global JSON is shared
-%   with configureAutosarMapping. Export CSV writes a new settings file.
-%   Apply preview checks that model/config inputs still match the preview.
-%   Results list changes first and unchanged rows last, matching CLI reports.
-%   Changes stay in memory; save the model explicitly in Simulink.
-%   Requires MATLAB/Simulink R2024a+, AUTOSAR Blockset. Copy the full bundle.
 %
 %   AI agent usage:
 %     Interactive tool for a human. Agents run the same engine headless:
@@ -20,6 +11,16 @@ function fig = autosarMappingGui(model, opts)
 %     Scripted GUI checks: Visible='off'; FIG.UserData has Report, LastError
 %     and Busy; controls carry Tags AutosarMappingModel/Source/Calibration/
 %     Preview/Apply/Export/Results/Status.
+%
+%   autosarMappingGui opens a simple GUI for a loaded AUTOSAR Classic model.
+%   autosarMappingGui(MODEL, OPTS) optionally sets Source (model CSV),
+%   CalibrationConfig (global JSON, '' disables), and Visible ('on'/'off').
+%   Empty Source runs global calibration rules only. The global JSON is shared
+%   with configureAutosarMapping. Export CSV writes a new settings file.
+%   Apply preview checks that model/config inputs still match the preview.
+%   Results list changes first and unchanged rows last, matching CLI reports.
+%   Changes stay in memory; save the model explicitly in Simulink.
+%   Requires MATLAB/Simulink R2024a+, AUTOSAR Blockset. Copy the full bundle.
     if nargin < 1, model = []; end
     if nargin < 2, opts = struct(); end
     if ~isstruct(opts) || ~isscalar(opts) || ...

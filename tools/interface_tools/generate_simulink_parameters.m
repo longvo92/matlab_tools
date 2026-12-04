@@ -1,6 +1,14 @@
 function result = generate_simulink_parameters(xlsxFile, outputFile, selectedSheets, opts)
 %GENERATE_SIMULINK_PARAMETERS Export accepted Excel parameters to a .m script.
 % Version: 2.2.0 (Interface tools bundle).
+%
+% AI agent contract:
+%   Use when: Simulink parameter definitions must be regenerated from the
+%   Excel rows with Status=Accept. Writes (and replaces) OUTPUTFILE only;
+%   confirm before overwriting an existing file. Check result.Warnings and
+%   report skipped rows. Errors (InterfaceTools:*): NoParameters,
+%   AmbiguousParameterStatus, ParameterOutput, ParameterWrite.
+%
 %   generate_simulink_parameters('interfaces.xlsx', 'accepted_parameters.m')
 %   generate_simulink_parameters('interfaces.xlsx', 'params.m', 'HVBat')
 %   generate_simulink_parameters('interfaces.xlsx', 'params.m', ["HVBat","LVS"])
@@ -18,13 +26,6 @@ function result = generate_simulink_parameters(xlsxFile, outputFile, selectedShe
 % counts problem rows/values, not note sheets or interface-only rows.
 % Generation fails and keeps the old output when nothing can be exported.
 % The output is replaced only after successful generation in a temporary file.
-%
-% AI agent contract:
-%   Use when: Simulink parameter definitions must be regenerated from the
-%   Excel rows with Status=Accept. Writes (and replaces) OUTPUTFILE only;
-%   confirm before overwriting an existing file. Check result.Warnings and
-%   report skipped rows. Errors (InterfaceTools:*): NoParameters,
-%   AmbiguousParameterStatus, ParameterOutput, ParameterWrite.
 
     if nargin < 2 || isempty(outputFile)
         outputFile = 'accepted_parameters.m';

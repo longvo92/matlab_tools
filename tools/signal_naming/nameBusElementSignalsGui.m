@@ -1,6 +1,18 @@
 function fig = nameBusElementSignalsGui(sys, opts)
 %NAMEBUSELEMENTSIGNALSGUI Preview and apply bus-element signal names.
 % Version: 2.0.3 (Signal naming).
+%
+% AI agent usage:
+%   Interactive tool for a human. Agents call the backend headless instead:
+%     r = nameBusElementSignals(SYS, struct('dryRun', true, 'verbose', false));
+%     r = nameBusElementSignals(SYS, struct('verbose', false));  % in-memory apply
+%   The GUI passes its OPTS with overwrite/recurse/propagate taken from the
+%   checkboxes, plus dryRun and verbose=false; pass the same OPTS headless to
+%   get the same result. Preview first; never save unless asked.
+%   Scripted GUI checks: FIG.UserData has Report, Mode and Error; controls
+%   carry Tags TargetSystem, UseCurrent, Recurse, Overwrite, Propagate,
+%   Preview, Apply, Status and NamingResults.
+%
 %   nameBusElementSignalsGui
 %   fig = nameBusElementSignalsGui('MyModel/Subsystem')
 %   fig = nameBusElementSignalsGui(gcs, struct('overwrite', true))
@@ -18,17 +30,6 @@ function fig = nameBusElementSignalsGui(sys, opts)
 %
 % Copy this file with nameBusElementSignals.m onto the MATLAB path.
 % No other repository files or installation are required.
-%
-% AI agent usage:
-%   Interactive tool for a human. Agents call the backend headless instead:
-%     r = nameBusElementSignals(SYS, struct('dryRun', true, 'verbose', false));
-%     r = nameBusElementSignals(SYS, struct('verbose', false));  % in-memory apply
-%   The GUI passes its OPTS with overwrite/recurse/propagate taken from the
-%   checkboxes, plus dryRun and verbose=false; pass the same OPTS headless to
-%   get the same result. Preview first; never save unless asked.
-%   Scripted GUI checks: FIG.UserData has Report, Mode and Error; controls
-%   carry Tags TargetSystem, UseCurrent, Recurse, Overwrite, Propagate,
-%   Preview, Apply, Status and NamingResults.
 
     if nargin < 1 || isempty(sys), sys = local_currentSystem(); end
     if nargin < 2, opts = struct(); end
