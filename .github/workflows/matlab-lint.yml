@@ -1,6 +1,7 @@
 name: MATLAB lint
 
-# Static checks for every .m file in the repo. Uses MISS_HIT
+# Static checks for every .m file in the repo, plus the offline interface page
+# test (headless Edge). Uses MISS_HIT
 # (https://florianschanda.github.io/miss_hit/), a pure-Python MATLAB/Octave
 # code analyzer, so no MATLAB license or self-hosted runner is needed.
 
@@ -11,6 +12,8 @@ on:
   pull_request:
     paths:
       - '**/*.m'
+      - '**/*.py'
+      - '**/*.html'
       - miss_hit.cfg
       - .github/workflows/matlab-lint.yml
   workflow_dispatch:
@@ -48,3 +51,17 @@ jobs:
       - name: Complexity metrics (advisory)
         if: always()
         run: mh_metric . || true
+
+  # Offline check of interface_tools_gui.html in headless Edge (preinstalled on
+  # the Windows runner). MATLAB tests stay local: CI has no MATLAB license.
+  interface-page:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Interface page test
+        run: python -m unittest discover -s tests -p "test_*.py"
