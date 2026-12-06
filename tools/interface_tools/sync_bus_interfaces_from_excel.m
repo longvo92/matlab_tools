@@ -1,6 +1,6 @@
 function summary = sync_bus_interfaces_from_excel(xlsxFile, slddFile, selectedSheets, modeOrLegacyExport, mode)
 %SYNC_BUS_INTERFACES_FROM_EXCEL Compare Excel with SLDD Data Interfaces directly.
-% Version: 2.2.0 (Interface tools bundle).
+% Version: 2.3.0 (Interface tools bundle).
 %
 % AI agent contract:
 %   Use when: Data Interfaces (bus elements) in an SLDD must follow an Excel
@@ -107,7 +107,7 @@ function summary = sync_bus_interfaces_from_excel(xlsxFile, slddFile, selectedSh
     end
 
     % Helps detect an older copy of this tool earlier on MATLAB's path.
-    logMessage('[TOOL] sync_bus_interfaces_from_excel v2.2.0\n');
+    logMessage('[TOOL] sync_bus_interfaces_from_excel v2.3.0\n');
     logMessage('[TOOL PATH] %s.m\n', mfilename('fullpath'));
 
     xlsxFile = existingFullPath(xlsxFile, 'Source XLSX');
@@ -786,14 +786,22 @@ function [headerRow, cols] = detectHeaders(raw, required)
 end
 
 function ix = pickCol(headers, names)
-    ix = find(ismember(headers, names), 1);
+% The first alias that matches wins, so DataType outranks DataType(Element)
+% whatever their column order.
+    ix = [];
+    for k = 1:numel(names)
+        ix = find(headers == names(k), 1);
+        if ~isempty(ix), return; end
+    end
 end
 
-function normalized = normalizeHeader(val)
-    normalized = lower(regexprep(string(val), '[\s_\-]+', ''));
+function out = normalizeHeader(in)
+% Keep identical to normalizeHeader in generate_simulink_parameters.m (tested).
+    out = lower(regexprep(strtrim(in), '[^a-zA-Z0-9]', ''));
 end
 
 function out = getText(raw, row, col)
+% Numbers keep 15 digits here; generate_simulink_parameters keeps 17 for parameter values.
     out = '';
     if isempty(col) || row > size(raw,1) || col > size(raw,2), return; end
     value = raw{row, col};

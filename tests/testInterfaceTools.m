@@ -19,6 +19,7 @@ function testInterfaceTools(scope)
         local_testReviewedRegressions(sandbox);
         local_testSafetyRegressions(sandbox);
         local_testUsability(sandbox);
+        local_testHeaderParity(sandbox, toolFolder);
         return;
     end
     dictionary = fullfile(sandbox, 'arch', 'test.sldd');
@@ -222,6 +223,7 @@ function testInterfaceTools(scope)
     local_testReviewedRegressions(sandbox);
     local_testSafetyRegressions(sandbox);
     local_testUsability(sandbox);
+    local_testHeaderParity(sandbox, toolFolder);
     fprintf('PASS: CLI preview/apply, complete GUI preview, all-sheet parameters, config paths/validation.\n');
     fprintf('Synthetic fixtures and GUI screenshot: %s\n', sandbox);
 end
@@ -1108,6 +1110,108 @@ function local_testUsability(sandbox)
     close(dd);
     clear timerCleanup figCleanup;
     fprintf('PASS: skipped rows, Excel row numbers, kept ticks, reload, saved-but-not-refreshed.\n');
+end
+
+function local_testHeaderParity(sandbox, toolFolder)
+    % Shared helpers are duplicated across the two backends on purpose (no
+    % helper file); their code must stay identical.
+    names = {'normalizeHeader', 'local_log'};
+    files = {'generate_simulink_parameters.m', 'sync_bus_interfaces_from_excel.m'};
+    for k = 1:numel(names)
+        blocks = cell(1, numel(files));
+        for f = 1:numel(files)
+            blocks{f} = local_functionBlock(fileread(fullfile(toolFolder, files{f})), names{k});
+        end
+        assert(strcmp(blocks{1}, blocks{2}), '%s differs between the interface backends.', names{k});
+    end
+
+    % Header variants with '.', '/' and spaces must be found by both backends.
+    folder = fullfile(sandbox, 'headers');
+    mkdir(folder);
+    workbook = fullfile(folder, 'variants.xlsx');
+    header = {'Bus.', 'Element/', 'Data.Type', 'Dim/ension', 'Sta tus', 'Param.eter', 'Value'};
+    writecell([header; {'VarBus', 'Sig1', 'single', '1', 'Accept', 'pVar1', 5}; ...
+        {'VarBus', 'Sig3', '', '', 'remove', '', ''}; ...
+        {'VarBus', 'Sig5', 'double', '2', 'Accept', '', ''}], workbook, 'Sheet', 'Variants');
+    % 'Status Old' is a different header from 'Status' under both backends.
+    staleBook = fullfile(folder, 'stale.xlsx');
+    stale = {'Bus', 'Element', 'DataType', 'Status Old', 'Parameter', 'Value'};
+    writecell([stale; {'VarBus', 'Sig4', '', 'remove', '', ''}], staleBook, 'Sheet', 'Stale');
+    writecell({'Status', 'Parameter', 'Value', 'DataType', 'Element'; 'Accept', 'pGood', 1, 'double', 'e'}, ...
+        staleBook, 'Sheet', 'Good');
+
+    dictionary = fullfile(folder, 'variants.sldd');
+    dd = Simulink.dictionary.archdata.create(dictionary);
+    ddCleanup = onCleanup(@() local_close(dd));
+    varBus = addDataInterface(dd, 'VarBus');
+    addElement(varBus, 'Sig3');
+    addElement(varBus, 'Sig4');
+    sig5 = addElement(varBus, 'Sig5');
+    sig5.Type.DataType = 'uint8';
+    sig5.Dimensions = '1';
+    save(dd);
+    close(dd);
+    [~, summary] = evalc('sync_bus_interfaces_from_excel(workbook, dictionary, ''Variants'', ''preview'')');
+    assert(summary.ToAdd == 1 && summary.ToRemove == 1 && ~summary.Saved);
+    % The Data.Type and Dim/ension columns must be read, not only Bus/Element/Status.
+    sig5Rows = summary.Changes(strcmp(summary.Changes.Interface, 'VarBus.Sig5'), :);
+    assert(any(strcmp(sig5Rows.Property, 'dataType')) && any(strcmp(sig5Rows.Property, 'dimensions')), ...
+        'Data.Type and Dim/ension must be compared by sync.');
+    [~, summary] = evalc('sync_bus_interfaces_from_excel(staleBook, dictionary, ''Stale'', ''preview'')');
+    assert(summary.ToRemove == 0, 'Status Old must not act as Status in sync.');
+
+    % The GUI sheet list uses its own probe: it must list a sheet with variant headers.
+    config = struct('SourceXlsx', '', 'ProjectRoot', folder, 'ProjectFolderName', 'project', ...
+        'ArchitectureFolder', 'arch', 'SlddFile', dictionary, 'ParametersFile', fullfile(folder, 'variants.m'));
+    configFile = fullfile(folder, 'config.json');
+    local_write(configFile, jsonencode(config));
+    fig = interface_tools_gui(struct('ConfigFile', configFile, 'ConfirmFcn', @(varargin) true));
+    figCleanup = onCleanup(@() delete(fig));
+    html = findall(fig, 'Tag', 'InterfaceView');
+    local_send(fig, 'Load', struct('path', workbook));
+    assert(isempty(html.Data.SourceError) && isequal(html.Data.Sheets, {'Variants'}), ...
+        'The GUI must list a sheet whose headers use punctuation variants.');
+    clear figCleanup;
+    % The probe must use the same rule as normalizeHeader (checked in the source).
+    rule = '''[^a-zA-Z0-9]'', ''''';
+    guiText = fileread(fullfile(toolFolder, 'interface_tools_gui.m'));
+    assert(contains(guiText, ['regexprep(strtrim(string(v)), ' rule ')']) && ...
+        contains(local_functionBlock(fileread(fullfile(toolFolder, files{2})), 'normalizeHeader'), ...
+        ['regexprep(strtrim(in), ' rule ')']), 'The GUI sheet probe must use the normalizeHeader rule.');
+
+    % A wider alias match must not outrank the first alias: DataType wins over DataType(Element).
+    pickBook = fullfile(folder, 'pick.xlsx');
+    writecell({'Bus', 'Element', 'DataType(Element)', 'DataType', 'Status'; ...
+        'VarBus', 'Sig4', 'uint8', 'double', 'Accept'}, pickBook, 'Sheet', 'Pick');
+    dd = Simulink.dictionary.archdata.open(dictionary);
+    pickElement = getElement(getInterface(dd, 'VarBus'), 'Sig4');
+    pickElement.Type.DataType = 'double';
+    save(dd);
+    close(dd);
+    [~, summary] = evalc('sync_bus_interfaces_from_excel(pickBook, dictionary, ''Pick'', ''preview'')');
+    assert(isempty(summary.Changes), 'DataType must outrank DataType(Element) whatever the column order.');
+
+    output = fullfile(folder, 'variants.m');
+    [~, result] = evalc('generate_simulink_parameters(workbook, output, ''Variants'')');
+    assert(result.Exported == 1 && result.Warnings == 0);
+    assert(contains(fileread(output), 'pVar1 = Simulink.Parameter;'));
+    warnState = warning('off', 'all');
+    warnCleanup = onCleanup(@() warning(warnState));
+    [~, result] = evalc('generate_simulink_parameters(staleBook, output, ["Good", "Stale"])');
+    assert(result.Exported == 1 && result.Warnings == 1, 'Status Old must not act as Status in generate.');
+    assert(contains(fileread(output), 'pGood = Simulink.Parameter;'));
+end
+
+function block = local_functionBlock(text, name)
+    % Code of one top-level function, without comment lines, CR and trailing blanks.
+    text = strrep(text, sprintf('\r'), '');
+    pattern = ['(?m)^function [^\n]*\<' name '\>\(.*?^end[ \t]*$'];
+    block = regexp(text, pattern, 'match', 'once');
+    assert(~isempty(block), 'Function %s not found.', name);
+    lines = regexp(block, '\n', 'split');
+    lines = regexprep(lines, '\s+$', '');
+    lines = lines(~cellfun(@(l) startsWith(strtrim(l), '%'), lines));
+    block = strjoin(lines, newline);
 end
 
 function local_removeAfterSave(fig, workbook)

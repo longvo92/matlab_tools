@@ -1,6 +1,6 @@
 function result = generate_simulink_parameters(xlsxFile, outputFile, selectedSheets, opts)
 %GENERATE_SIMULINK_PARAMETERS Export accepted Excel parameters to a .m script.
-% Version: 2.2.0 (Interface tools bundle).
+% Version: 2.3.0 (Interface tools bundle).
 %
 % AI agent contract:
 %   Use when: Simulink parameter definitions must be regenerated from the
@@ -272,6 +272,7 @@ function out = local_textLiteral(in)
     out = ['sprintf(''' escapeQuote(in) ''')'];
 end
 
+% Numbers keep 17 digits so parameter values round-trip; sync_bus_interfaces_from_excel uses 15.
 function out = cellText(v)
     if ischar(v)
         out = v;
@@ -285,6 +286,7 @@ function out = cellText(v)
 end
 
 function out = normalizeHeader(in)
+% Keep identical to normalizeHeader in sync_bus_interfaces_from_excel.m (tested).
     out = lower(regexprep(strtrim(in), '[^a-zA-Z0-9]', ''));
 end
 

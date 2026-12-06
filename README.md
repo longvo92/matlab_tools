@@ -25,7 +25,7 @@
 | **Bus element signal naming** | `2.1.0` | CLI and GUI to name In/Out Bus Element signals, stop tracing at Signal Copy/Conversion or Specification, and show propagated Out Bus labels. | [Backend](tools/signal_naming/nameBusElementSignals.m) + optional [GUI](tools/signal_naming/nameBusElementSignalsGui.m) |
 | **Forbidden block checker** | `1.0.1` | Checks models and references against JSON rules. Active violations stop the pipeline; commented blocks and blocks feeding only Terminators produce warnings. | [checkForbiddenBlocks.m](tools/forbidden_blocks/checkForbiddenBlocks.m) + [JSON rules](tools/forbidden_blocks/forbidden_blocks.json) |
 | **Quick simulation setup** | `1.0.1` | Creates a model, loads MAT data and M-file scripts, links an SLDD, and reuses the first available workspace config set. | [quickSimEnv.m](tools/quick_sim/quickSimEnv.m) |
-| **Interface tools** | `2.2.0` | Compares Excel buses directly with SLDD Data Interfaces; lets you tick individual element/property changes to apply, and generates parameter M-files. | [Interface bundle](tools/interface_tools/) |
+| **Interface tools** | `2.3.0` | Compares Excel buses directly with SLDD Data Interfaces; lets you tick individual element/property changes to apply, and generates parameter M-files. | [Interface bundle](tools/interface_tools/) |
 | **AUTOSAR Code Mappings** | `1.3.4` | CLI/GUI to preview/apply per-model mapping rules, including SwAddrMethod, access modes, memory/calibration/NVRAM settings and defaults in one CSV. | [AUTOSAR mapping bundle](tools/autosar_mapping/) |
 
 ## Quick start
@@ -292,6 +292,9 @@ commas (`1,5`) and complex values are skipped with a warning, so use a decimal
 point. `1,234` always means 1234. Generated files retain
 line breaks in descriptions. Generation uses a temporary file before replacing
 the output. A parameter sheet with multiple `Status` headers stops generation.
+Header names ignore case and every character except letters and digits, in both
+the parameter export and the interface sync, so `DataType`, `Data Type` and
+`Data.Type` match, while `Status Old` is not `Status`.
 
 Preview reads **Data Interfaces in Architectural Data** directly from the
 configured SLDD. The GUI compares the rows in the selected Excel sheets against
