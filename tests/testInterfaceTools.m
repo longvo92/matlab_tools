@@ -1131,7 +1131,8 @@ function local_testHeaderParity(sandbox, toolFolder)
     workbook = fullfile(folder, 'variants.xlsx');
     header = {'Bus.', 'Element/', 'Data.Type', 'Dim/ension', 'Sta tus', 'Param.eter', 'Value'};
     writecell([header; {'VarBus', 'Sig1', 'single', '1', 'Accept', 'pVar1', 5}; ...
-        {'VarBus', 'Sig3', '', '', 'remove', '', ''}], workbook, 'Sheet', 'Variants');
+        {'VarBus', 'Sig3', '', '', 'remove', '', ''}; ...
+        {'VarBus', 'Sig5', 'double', '2', 'Accept', '', ''}], workbook, 'Sheet', 'Variants');
     % 'Status Old' is a different header from 'Status' under both backends.
     staleBook = fullfile(folder, 'stale.xlsx');
     stale = {'Bus', 'Element', 'DataType', 'Status Old', 'Parameter', 'Value'};
@@ -1145,12 +1146,50 @@ function local_testHeaderParity(sandbox, toolFolder)
     varBus = addDataInterface(dd, 'VarBus');
     addElement(varBus, 'Sig3');
     addElement(varBus, 'Sig4');
+    sig5 = addElement(varBus, 'Sig5');
+    sig5.Type.DataType = 'uint8';
+    sig5.Dimensions = '1';
     save(dd);
     close(dd);
     [~, summary] = evalc('sync_bus_interfaces_from_excel(workbook, dictionary, ''Variants'', ''preview'')');
     assert(summary.ToAdd == 1 && summary.ToRemove == 1 && ~summary.Saved);
+    % The Data.Type and Dim/ension columns must be read, not only Bus/Element/Status.
+    sig5Rows = summary.Changes(strcmp(summary.Changes.Interface, 'VarBus.Sig5'), :);
+    assert(any(strcmp(sig5Rows.Property, 'dataType')) && any(strcmp(sig5Rows.Property, 'dimensions')), ...
+        'Data.Type and Dim/ension must be compared by sync.');
     [~, summary] = evalc('sync_bus_interfaces_from_excel(staleBook, dictionary, ''Stale'', ''preview'')');
     assert(summary.ToRemove == 0, 'Status Old must not act as Status in sync.');
+
+    % The GUI sheet list uses its own probe: it must list a sheet with variant headers.
+    config = struct('SourceXlsx', '', 'ProjectRoot', folder, 'ProjectFolderName', 'project', ...
+        'ArchitectureFolder', 'arch', 'SlddFile', dictionary, 'ParametersFile', fullfile(folder, 'variants.m'));
+    configFile = fullfile(folder, 'config.json');
+    local_write(configFile, jsonencode(config));
+    fig = interface_tools_gui(struct('ConfigFile', configFile, 'ConfirmFcn', @(varargin) true));
+    figCleanup = onCleanup(@() delete(fig));
+    html = findall(fig, 'Tag', 'InterfaceView');
+    local_send(fig, 'Load', struct('path', workbook));
+    assert(isempty(html.Data.SourceError) && isequal(html.Data.Sheets, {'Variants'}), ...
+        'The GUI must list a sheet whose headers use punctuation variants.');
+    clear figCleanup;
+    % The probe must use the same rule as normalizeHeader (checked in the source).
+    rule = '''[^a-zA-Z0-9]'', ''''';
+    guiText = fileread(fullfile(toolFolder, 'interface_tools_gui.m'));
+    assert(contains(guiText, ['regexprep(strtrim(string(v)), ' rule ')']) && ...
+        contains(local_functionBlock(fileread(fullfile(toolFolder, files{2})), 'normalizeHeader'), ...
+        ['regexprep(strtrim(in), ' rule ')']), 'The GUI sheet probe must use the normalizeHeader rule.');
+
+    % A wider alias match must not outrank the first alias: DataType wins over DataType(Element).
+    pickBook = fullfile(folder, 'pick.xlsx');
+    writecell({'Bus', 'Element', 'DataType(Element)', 'DataType', 'Status'; ...
+        'VarBus', 'Sig4', 'uint8', 'double', 'Accept'}, pickBook, 'Sheet', 'Pick');
+    dd = Simulink.dictionary.archdata.open(dictionary);
+    pickElement = getElement(getInterface(dd, 'VarBus'), 'Sig4');
+    pickElement.Type.DataType = 'double';
+    save(dd);
+    close(dd);
+    [~, summary] = evalc('sync_bus_interfaces_from_excel(pickBook, dictionary, ''Pick'', ''preview'')');
+    assert(isempty(summary.Changes), 'DataType must outrank DataType(Element) whatever the column order.');
 
     output = fullfile(folder, 'variants.m');
     [~, result] = evalc('generate_simulink_parameters(workbook, output, ''Variants'')');

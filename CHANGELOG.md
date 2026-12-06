@@ -72,7 +72,14 @@
 
 - Match Excel headers the same way in the parameter export, the interface sync and
   the GUI sheet list: case and every character except letters and digits are ignored,
-  so `Data.Type` or `Data/Type` is found everywhere. `Status Old` is still not `Status`.
+  so more spellings match, such as `Data.Type` or `Data/Type`. `Status Old` is still
+  not `Status`.
+- Non-ASCII letters are dropped from header names in the sync and the GUI sheet
+  list, as the parameter export already did.
+- A second Status-like header such as `Status*` now stops with the "multiple Status
+  headers" error.
+- Pick the first matching alias (`DataType` before `DataType(Element)`) instead of
+  the left-most column.
 
 ### 2.2.0 - 2026-12-02
 

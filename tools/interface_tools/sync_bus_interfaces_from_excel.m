@@ -786,7 +786,13 @@ function [headerRow, cols] = detectHeaders(raw, required)
 end
 
 function ix = pickCol(headers, names)
-    ix = find(ismember(headers, names), 1);
+% The first alias that matches wins, so DataType outranks DataType(Element)
+% whatever their column order.
+    ix = [];
+    for k = 1:numel(names)
+        ix = find(headers == names(k), 1);
+        if ~isempty(ix), return; end
+    end
 end
 
 function out = normalizeHeader(in)
