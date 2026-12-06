@@ -6,6 +6,9 @@
 
 - Read the Code Mappings CSV exactly like the legacy SwAddrMethod CSV: both stop on
   any import error, not only on extra columns. Both use one tested loader.
+- Code Mappings reader errors change: non-text input now raises
+  `MATLAB:readAutosarCodeMappingRules:invalidType`, and the ConfigFile message says
+  "existing .csv file".
 
 ### 1.3.4 - 2026-12-04
 

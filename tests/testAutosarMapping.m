@@ -278,10 +278,16 @@ function local_csvReaderParity(sandbox)
         assert(~any(strcmp(ids, 'no error')), 'Both readers must reject bad input %d.', c);
         if c <= 2
             assert(all(strcmp(ids, 'AutosarMapping:ConfigFile')), 'Bad file %d must be a ConfigFile error.', c);
+        elseif c == 3
+            assert(strcmp(ids{1}, ids{2}), 'Extra columns must raise the same error in both readers.');
         end
     end
-    % Valid header, no rows: a Schema error from both.
+    % Each reader with its own header and no rows: a Schema error from both. The
+    % three-column file also fails the Code Mappings reader on its column names.
+    codeHeaderOnly = fullfile(sandbox, 'code_header_only.csv');
+    local_writeText(codeHeaderOnly, sprintf('Model,Category,Element,Property,Value\n'));
     local_expectError(@() readAutosarMappingRules(headerOnly), 'AutosarMapping:Schema');
+    local_expectError(@() readAutosarCodeMappingRules(codeHeaderOnly), 'AutosarMapping:Schema');
     local_expectError(@() readAutosarCodeMappingRules(headerOnly), 'AutosarMapping:Schema');
 end
 
