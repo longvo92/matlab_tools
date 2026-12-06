@@ -40,7 +40,23 @@ function testQuickSimEnv()
     modelCleanup = onCleanup(@() close_system(model, 0));
     assert(isempty(report.sldd) && isempty(get_param(model, 'DataDictionary')));
     assert(strcmp(path, before), 'Failed linking changed the session path.');
-    fprintf('PASS: external absolute/relative SLDD paths, missing/invalid dictionary reporting.\n');
+    clear modelCleanup;
+    % A script's baseVars lists the variables it created, not the ones it overwrote.
+    existing = 'quickSimExistingVar';
+    created = 'quickSimCreatedVar';
+    assignin('base', existing, 1);
+    baseCleanup = onCleanup(@() evalin('base', sprintf('clear %s %s', existing, created)));
+    script = fullfile(sandbox, 'quickSimOverwrite.m');
+    fid = fopen(script, 'w');
+    fprintf(fid, '%s = 2;\n%s = 3;\n', existing, created);
+    fclose(fid);
+    [overwriteText, model, report] = evalc('quickSimEnv(script)');
+    modelCleanup = onCleanup(@() close_system(model, 0));
+    assert(isequal(report.loaded.baseVars, {created}), 'Only created variables may be listed.');
+    assert(evalin('base', existing) == 2, 'The script must still overwrite the variable.');
+    assert(contains(overwriteText, '1 new variable(s)') && contains(overwriteText, 'overwritten ones are not listed'));
+    clear modelCleanup baseCleanup;
+    fprintf('PASS: external absolute/relative SLDD paths, missing/invalid dictionary reporting, script variable report.\n');
 end
 
 function local_restore(previousPath, previousFolder)

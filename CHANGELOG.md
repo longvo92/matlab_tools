@@ -264,6 +264,11 @@
 
 ## Quick simulation setup
 
+### 1.0.2 - 2026-12-06
+
+- State in the help and the load message that `report.loaded.baseVars` lists the new
+  base-workspace variables a script created; variables it overwrote are not listed.
+
 ### 1.0.1 - 2026-10-26
 
 - Resolve and verify SLDD files outside the MATLAB path, adding their folder to
