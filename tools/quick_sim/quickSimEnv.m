@@ -1,6 +1,6 @@
 function [model, report] = quickSimEnv(varargin)
 %QUICKSIMENV Spin up a fresh model, load data files, link a data dictionary, and grab a config set.
-% Version: 1.0.1 (Quick simulation setup).
+% Version: 1.0.2 (Quick simulation setup).
 %
 %   Fast pre-run setup in one call:
 %     1. Creates a new empty model and opens it (like Ctrl+N).
@@ -30,8 +30,11 @@ function [model, report] = quickSimEnv(varargin)
 %       REPORT   struct describing what happened:
 %                  .model    model name
 %                  .loaded   struct array (name, type, modelVars, baseVars) of files
-%                            that loaded; modelVars and baseVars list the variables
-%                            that went to the model workspace and the base workspace
+%                            that loaded; modelVars lists the variables copied into
+%                            the model workspace. baseVars lists the variables a
+%                            .mat file put in the base workspace, or, for a .m
+%                            script, the new base-workspace variables the script
+%                            created; variables it overwrote are not listed
 %                  .skipped  struct array (name, reason) of files that did not
 %                  .sldd     resolved path of the dictionary linked, '' if none
 %                  .config   base workspace config variable linked, '' if none
@@ -247,8 +250,8 @@ end
 % -------------------------------------------------------------------------
 function local_printLoaded(entry, model)
     if ~strcmp(entry.type, 'mat')
-        fprintf('Loaded %d variable(s) from %s into base workspace.\n', ...
-                numel(entry.baseVars), entry.name);
+        fprintf('Ran %s in base workspace: %d new variable(s) (overwritten ones are not listed).\n', ...
+                entry.name, numel(entry.baseVars));
         return;
     end
     if ~isempty(entry.modelVars) || isempty(entry.baseVars)
