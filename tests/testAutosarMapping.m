@@ -32,6 +32,7 @@ function testAutosarMapping()
     imported = readAutosarMappingRules(config);
     assert(isequal(imported, [rules; other]));
     local_configErrors(rules, sandbox);
+    local_csvReaderParity(sandbox);
 
     saved = fullfile(sandbox, [model '.slx']);
     mapping.mapParameter('C', 'ConstantMemory', 'SwAddrMethod', 'AppConst');
@@ -241,6 +242,53 @@ function local_configErrors(rules, sandbox)
     fprintf(fid, 'Model,Type,SwAddrMethod,Typo\nMotorCtrl,Runnable,CODE,x\n');
     clear closeFile;
     local_expectError(@() readAutosarMappingRules(file), 'AutosarMapping:Schema');
+end
+
+function local_csvReaderParity(sandbox)
+    % Both CSV readers share one loader: its code must stay identical and both
+    % readers must reject the same bad files the same way.
+    folder = fileparts(which('readAutosarMappingRules'));
+    blocks = cell(1, 2);
+    files = {'readAutosarMappingRules.m', 'readAutosarCodeMappingRules.m'};
+    for k = 1:2
+        text = strrep(fileread(fullfile(folder, files{k})), sprintf('\r'), '');
+        blocks{k} = regexp(text, '(?m)^function rules = loadRulesCsv\(.*?^end[ \t]*$', 'match', 'once');
+        assert(~isempty(blocks{k}), 'loadRulesCsv missing in %s.', files{k});
+    end
+    assert(strcmp(blocks{1}, blocks{2}), 'loadRulesCsv differs between the CSV readers.');
+
+    readers = {@readAutosarMappingRules, @readAutosarCodeMappingRules};
+    notCsv = fullfile(sandbox, 'rules.txt');
+    local_writeText(notCsv, sprintf('Model,Type,SwAddrMethod\nM,Runnable,CODE\n'));
+    extra = fullfile(sandbox, 'extra.csv');
+    local_writeText(extra, sprintf('Model,Type,SwAddrMethod\nM,Runnable,CODE,surplus\n'));
+    headerOnly = fullfile(sandbox, 'header_only.csv');
+    local_writeText(headerOnly, sprintf('Model,Type,SwAddrMethod\n'));
+    cases = {fullfile(sandbox, 'absent.csv'), notCsv, extra, headerOnly, 7};
+    for c = 1:numel(cases)
+        ids = cell(1, 2);
+        for k = 1:2
+            try
+                readers{k}(cases{c});
+                ids{k} = 'no error';
+            catch cause
+                ids{k} = cause.identifier;
+            end
+        end
+        assert(~any(strcmp(ids, 'no error')), 'Both readers must reject bad input %d.', c);
+        if c <= 2
+            assert(all(strcmp(ids, 'AutosarMapping:ConfigFile')), 'Bad file %d must be a ConfigFile error.', c);
+        end
+    end
+    % Valid header, no rows: a Schema error from both.
+    local_expectError(@() readAutosarMappingRules(headerOnly), 'AutosarMapping:Schema');
+    local_expectError(@() readAutosarCodeMappingRules(headerOnly), 'AutosarMapping:Schema');
+end
+
+function local_writeText(file, text)
+    fid = fopen(file, 'w');
+    closeFile = onCleanup(@() fclose(fid));
+    fprintf(fid, '%s', text);
 end
 
 function local_preflightErrors(model, rules, mapping, before)
