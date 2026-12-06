@@ -68,6 +68,12 @@
 
 ## Interface tools
 
+### 2.3.0 - 2026-12-06
+
+- Match Excel headers the same way in the parameter export, the interface sync and
+  the GUI sheet list: case and every character except letters and digits are ignored,
+  so `Data.Type` or `Data/Type` is found everywhere. `Status Old` is still not `Status`.
+
 ### 2.2.0 - 2026-12-02
 
 - List Excel elements that were not added, with the Status that blocked them, and

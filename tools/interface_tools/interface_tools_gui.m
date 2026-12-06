@@ -1,6 +1,6 @@
 function fig = interface_tools_gui(opts)
 %INTERFACE_TOOLS_GUI Preview/sync interfaces and generate parameter M-files.
-% Version: 2.2.0 (Interface tools bundle).
+% Version: 2.3.0 (Interface tools bundle).
 %
 % AI agent usage:
 %   Interactive tool for a human. Agents call the two backends headless with
@@ -311,8 +311,8 @@ function fig = interface_tools_gui(opts)
             for c = 1:size(cells, 2)
                 v = cells{r, c};
                 if ischar(v) || (isstring(v) && isscalar(v) && ~ismissing(v))
-                    % Same normalization as the sync backend.
-                    headers(c) = lower(regexprep(string(v), '[\s_\-]+', ''));
+                    % Same normalization as normalizeHeader in the sync backend.
+                    headers(c) = lower(regexprep(strtrim(string(v)), '[^a-zA-Z0-9]', ''));
                 end
             end
             if any(headers == "bus") && any(headers == "element")
