@@ -129,7 +129,10 @@ class InterfacePageTest(unittest.TestCase):
     def test_page(self):
         browser = find_browser()
         if browser is None:
-            self.skipTest("Edge or Chrome is required")
+            message = "Edge or Chrome is required"
+            if os.environ.get("INTERFACE_PAGE_REQUIRE_BROWSER") == "1":
+                self.fail(message)  # CI sets this so a missing browser cannot pass silently.
+            self.skipTest(message)
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             page = Path(folder) / "page.html"
             page.write_text(PAGE.read_text(encoding="utf-8").replace("</body>", STUB + "</body>"), encoding="utf-8")
