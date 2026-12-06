@@ -1,5 +1,5 @@
 function rules = readAutosarMappingRules(source)
-%READAUTOSARMAPPINGRULES Read per-model SwAddrMethod rules (version 1.3.4).
+%READAUTOSARMAPPINGRULES Read per-model SwAddrMethod rules (version 1.3.5).
 %   RULES = readAutosarMappingRules(CSVFILE) reads a UTF-8 comma-delimited file
 %   with exactly these columns: Model, Type, SwAddrMethod. SOURCE can also be
 %   a table with the same columns. Whitespace is trimmed; Type ignores case.
@@ -18,23 +18,7 @@ function rules = readAutosarMappingRules(source)
     if istable(source)
         rules = source;
     else
-        validateattributes(source, {'char', 'string'}, {'scalartext'}, mfilename, 'source');
-        if ~isfile(source)
-            resolved = which(char(source));
-            if ~isempty(resolved), source = resolved; end
-        end
-        [~, ~, extension] = fileparts(source);
-        if ~strcmpi(extension, '.csv') || ~isfile(source)
-            error('AutosarMapping:ConfigFile', 'Expected an existing .csv file: %s', source);
-        end
-        options = detectImportOptions(source, 'FileType', 'text', 'Delimiter', ',', ...
-            'Encoding', 'UTF-8', 'VariableNamingRule', 'preserve');
-        options = setvartype(options, options.VariableNames, 'string');
-        options.VariableNamesLine = 1;
-        options.DataLines = [2 Inf];
-        options.ExtraColumnsRule = 'error';
-        options.ImportErrorRule = 'error';
-        rules = readtable(source, options);
+        rules = loadRulesCsv(source);
     end
     if ~isequal(sort(rules.Properties.VariableNames), sort(columns)) || isempty(rules)
         error('AutosarMapping:Schema', ...
@@ -69,4 +53,25 @@ function rules = readAutosarMappingRules(source)
     if numel(unique(keys)) ~= height(rules)
         error('AutosarMapping:DuplicateRule', 'Each (Model, Type) must have exactly one rule.');
     end
+end
+
+function rules = loadRulesCsv(source)
+% Keep identical to loadRulesCsv in the other AUTOSAR rules reader (tested).
+    validateattributes(source, {'char', 'string'}, {'scalartext'}, mfilename, 'source');
+    if ~isfile(source)
+        resolved = which(char(source));
+        if ~isempty(resolved), source = resolved; end
+    end
+    [~, ~, extension] = fileparts(source);
+    if ~strcmpi(extension, '.csv') || ~isfile(source)
+        error('AutosarMapping:ConfigFile', 'Expected an existing .csv file: %s', source);
+    end
+    options = detectImportOptions(source, 'FileType', 'text', 'Delimiter', ',', ...
+        'Encoding', 'UTF-8', 'VariableNamingRule', 'preserve');
+    options = setvartype(options, options.VariableNames, 'string');
+    options.VariableNamesLine = 1;
+    options.DataLines = [2 Inf];
+    options.ExtraColumnsRule = 'error';
+    options.ImportErrorRule = 'error';
+    rules = readtable(source, options);
 end
